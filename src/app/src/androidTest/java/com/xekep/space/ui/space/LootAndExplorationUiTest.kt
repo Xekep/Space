@@ -92,11 +92,11 @@ class LootAndExplorationUiTest {
         assertTrue(game.bodies.map { it.id }.toSet().containsAll(ids))
         assertEquals(game.bodies.size,game.bodies.map { it.id }.distinct().size)
     }
-    @Test fun explorationWorksInStrategyAndOrdinarySandboxWithoutChangingTheirLaunchBudgets() {
+    @Test fun explorationWorksInArcadeAndSandboxWithoutChangingTheirLaunchBudgets() {
         for (mode in AppMode.entries) {
             val random=SessionRandom(17)
             val game=SpaceGameState(random=random).apply { resize(androidx.compose.ui.unit.IntSize(1080,2340))
-                when(mode) { AppMode.Arcade -> startArcade();AppMode.Strategy -> startStrategy();AppMode.Sandbox -> startSandbox(SandboxPresetKind.Empty) } }
+                when(mode) { AppMode.Arcade -> startArcade();AppMode.Sandbox -> startSandbox(SandboxPresetKind.Empty) } }
             val state=random.state;val limit=game.spawnLimitFor(BodyKind.Ship);val energy=game.arcade?.energy
             repeat(6) {
                 val before=game.bodies.map { it.id }.toSet()
@@ -109,7 +109,7 @@ class LootAndExplorationUiTest {
             val saved=game.recoverySnapshot(73)!!;val codec=SessionRecovery(context)
             val decoded=codec.decode(codec.encode(saved))
             if (mode==AppMode.Sandbox) assertEquals(saved.sandbox!!.exploration,decoded.sandbox!!.exploration)
-            else assertEquals(game.arcade!!.exploration,(if (mode==AppMode.Strategy) decoded.strategy else decoded.arcade)!!.exploration)
+            else assertEquals(game.arcade!!.exploration,decoded.arcade!!.exploration)
         }
     }
     private fun assertNewBodiesOutsideViewport(game: SpaceGameState,before: Set<Long>) {
@@ -120,15 +120,16 @@ class LootAndExplorationUiTest {
                 point.x+halo<0 || point.y+halo<0 || point.x-halo>game.viewport.width || point.y-halo>game.viewport.height)
         }
     }
-    @Test fun zoomingOutPreloadsOnlyOutsideTheNewViewportInEveryMode() {
+    @Test fun zoomingOutPreservesEmptyWorkspaceAndPreloadsOffscreenInArcade() {
         for(mode in AppMode.entries) {
             val game=SpaceGameState(random=SessionRandom(17)).apply {
                 resize(androidx.compose.ui.unit.IntSize(1080,2340))
-                when(mode) { AppMode.Arcade -> startArcade();AppMode.Strategy -> startStrategy();AppMode.Sandbox -> startSandbox(SandboxPresetKind.Empty) }
+                when(mode) { AppMode.Arcade -> startArcade();AppMode.Sandbox -> startSandbox(SandboxPresetKind.Empty) }
             }
             val before=game.bodies.map { it.id }.toSet()
             game.transformCamera(Offset(540f,1170f),Offset.Zero,.2f)
-            assertTrue(game.bodies.size>before.size)
+            if (mode == AppMode.Sandbox) assertTrue(game.bodies.isEmpty())
+            else assertTrue(game.bodies.size>before.size)
             assertNewBodiesOutsideViewport(game,before)
         }
     }

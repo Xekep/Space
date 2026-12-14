@@ -54,11 +54,59 @@ class CommercialUiTest {
         assertEquals(0,game.tutorialStep);assertNotNull(game.tutorialText)
         compose.runOnIdle { game.skipTutorial() };assertFalse(game.arcade!!.practice)
     }
+    @Test fun menuHasOnlyArcadeAndSandboxAndKeepsDifficulty() {
+        val game = SpaceGameState()
+        scene(game)
+        compose.mainClock.autoAdvance=true
+        compose.onNodeWithTag("mode-Strategy").assertDoesNotExist()
+        compose.onNodeWithTag("difficulty-Hard").performClick()
+        compose.onNodeWithTag("mode-Sandbox").performClick()
+        compose.onNodeWithTag("mode-Arcade").performClick()
+        compose.onNodeWithTag("difficulty-Hard").assertIsSelected()
+    }
+
+    @Test fun sandboxExperimentsCanStartFromTheMenuAndReplay() {
+        val game = SpaceGameState()
+        scene(game)
+        fun click(tag: String) {
+            compose.onNodeWithTag(tag).performClick()
+            compose.mainClock.advanceTimeBy(80)
+        }
+        click("mode-Sandbox")
+        click("open-experiments")
+        click("experiment-Orbit")
+        val first = game.bodies
+        compose.onNodeWithTag("experiment-status").assertIsDisplayed()
+        click("experiment-replay")
+        assertNotEquals(first.first().id,game.bodies.first().id)
+        click("experiment-close")
+        compose.onNodeWithTag("experiment-status").assertDoesNotExist()
+        assertTrue(game.sandbox!!.paused)
+    }
+
+    @Test fun settingsPersistAcrossCloseAndKeepTheSelectedTab() {
+        val game=SpaceGameState()
+        scene(game)
+        compose.mainClock.autoAdvance=true
+        compose.onNodeWithTag("mode-Sandbox").performClick()
+        compose.onNodeWithTag("open-settings").performClick()
+        compose.onNodeWithTag("flight-control-Joystick").performScrollTo().performClick()
+        compose.onNodeWithTag("tilt-sensitivity").assertDoesNotExist()
+        compose.onNodeWithTag("graphics-Economy").performScrollTo().performClick()
+        compose.onNodeWithTag("reduced-flashes-switch").performScrollTo().assertIsOff().performClick()
+        compose.onNodeWithTag("close-menu-panel").performClick()
+        compose.onNodeWithTag("mode-Sandbox").assertIsSelected()
+        compose.onNodeWithTag("open-settings").performClick()
+        compose.onNodeWithTag("graphics-Economy").assertIsSelected()
+        compose.onNodeWithTag("reduced-flashes-switch").assertIsOn()
+        compose.onNodeWithTag("flight-control-Joystick").assertIsSelected()
+        assertTrue(target.getSharedPreferences(name,0).getBoolean("reducedFlashes",false))
+    }
     @Test fun privacyAndQualityAreReachableInSettings() {
         val game=SpaceGameState();scene(game)
         compose.onNodeWithTag("open-settings").performClick();compose.mainClock.advanceTimeBy(500)
         compose.mainClock.autoAdvance=true
-        compose.onNodeWithTag("graphics-quality").performScrollTo().performClick()
+        compose.onNodeWithTag("graphics-Full").performScrollTo().performClick()
         assertEquals("Full",target.getSharedPreferences(name,0).getString("graphicsQuality",null))
         compose.onNodeWithTag("open-privacy").performScrollTo().performClick();compose.mainClock.advanceTimeBy(48)
         compose.onNodeWithTag("privacy-dialog").assertIsDisplayed()
@@ -84,10 +132,10 @@ class CommercialUiTest {
         compose.onNodeWithTag("pitch-joystick").assertIsDisplayed()
     }
 
-    @Test fun flightPracticeFromStrategyRequiresConfirmationForTheActiveWorld() {
+    @Test fun flightPracticeFromArcadeRequiresConfirmationForTheActiveWorld() {
         val game = SpaceGameState().apply { startSandbox(SandboxPresetKind.BinaryStars,"Existing world"); openMenu() }
         scene(game)
-        compose.onNodeWithTag("mode-Strategy").performClick()
+        compose.onNodeWithTag("mode-Arcade").performClick()
         compose.onNodeWithTag("open-settings").performClick(); compose.mainClock.advanceTimeBy(500)
         compose.mainClock.autoAdvance = true
         compose.onNodeWithTag("flight-practice").performScrollTo().performClick()

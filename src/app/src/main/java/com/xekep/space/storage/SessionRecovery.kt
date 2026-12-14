@@ -16,7 +16,7 @@ data class RecoverySnapshot(
     val dirty: Boolean, val spawnKind: BodyKind, val shipClass: ShipClass,
     val tutorialStep: Int, val presentationAge: Double, val hiddenOrbits: Set<Long>,
     val randomState: Long?, val flightPractice: Boolean = false, val practiceJoystick: Boolean = false,
-    val practiceHeading: Vec2 = Vec2(0.0,-1.0), val practiceSpeed: Double = 0.0, val strategy: ArcadeSession? = null,
+    val practiceHeading: Vec2 = Vec2(0.0,-1.0), val practiceSpeed: Double = 0.0,
     val sandboxTutorialStep: Int = if (mode == AppMode.Sandbox) tutorialStep else -1,
     val movedCameraInTutorial: Boolean = false,
 )
@@ -53,7 +53,6 @@ class SessionRecovery(context: Context, file: File = File(context.filesDir,"sess
             .put("practiceHeading",vec(snapshot.practiceHeading)).put("practiceSpeed",snapshot.practiceSpeed)
         snapshot.sandbox?.let { payload.put("sandbox",JSONObject(scenes.encode(it))) }
         snapshot.arcade?.let { payload.put("arcade",encodeArcade(it)) }
-        snapshot.strategy?.let { payload.put("strategyRun",encodeArcade(it)) }
         val raw=payload.toString()
         return JSONObject().put("version",1).put("payload",raw).put("sha256",hash(raw)).toString()
     }
@@ -67,12 +66,18 @@ class SessionRecovery(context: Context, file: File = File(context.filesDir,"sess
             return runCatching { read(root.getJSONObject(key)) }.onFailure { readFailed = true }.getOrNull()
         }
         val sandbox = section("sandbox") { scenes.decode(it.toString()) }
-        val arcade = section("arcade") { decodeArcade(it).also { run -> require(run.strategy == null) } }
-        val strategy = section("strategyRun") { decodeArcade(it).also { run -> require(run.strategy != null) } }
-        val savedMode = AppMode.valueOf(root.getString("mode"))
-        val available = listOfNotNull(arcade?.let { AppMode.Arcade }, strategy?.let { AppMode.Strategy }, sandbox?.let { AppMode.Sandbox })
-        require(available.isNotEmpty())
-        val mode = if (savedMode in available) savedMode else available.first().also { readFailed = true }
+        val arcade = section("arcade") { require(it.isNull("strategyBattle")); decodeArcade(it) }
+        // Older v1 saves may have the retired mode selected. Its scene is independent.
+        val previous = root.getString("mode")
+        val retired = previous == "Strategy"
+        val savedMode = if (retired) null else AppMode.valueOf(previous)
+        val available = listOfNotNull(arcade?.let { AppMode.Arcade }, sandbox?.let { AppMode.Sandbox })
+        require(available.isNotEmpty() || (retired && root.has("strategyRun")))
+        val mode = when {
+            savedMode != null && savedMode in available -> savedMode
+            retired -> available.firstOrNull() ?: AppMode.Arcade
+            else -> available.first().also { readFailed = true }
+        }
         val step=root.getInt("tutorialStep"); require(step in -1..2)
         val sandboxStep = root.optInt("sandboxTutorialStep", if (savedMode == AppMode.Sandbox) step else -1)
         require(sandboxStep in -1..2)
@@ -82,7 +87,7 @@ class SessionRecovery(context: Context, file: File = File(context.filesDir,"sess
         return RecoverySnapshot(mode,arcade,sandbox,root.getBoolean("dirty"),BodyKind.valueOf(root.getString("spawnKind")),
             ShipClass.valueOf(root.getString("shipClass")),step,age,hidden,random,
             root.optBoolean("flightPractice"),root.optBoolean("practiceJoystick"),root.optJSONObject("practiceHeading")?.let(::readVec) ?: Vec2(0.0,-1.0),
-            root.optDouble("practiceSpeed",0.0).also { require(it in 0.0..5000.0) },strategy,sandboxStep,root.optBoolean("movedCameraInTutorial"))
+            root.optDouble("practiceSpeed",0.0).also { require(it in 0.0..5000.0) },sandboxStep,root.optBoolean("movedCameraInTutorial"))
     }
     private fun bodyScene(bodies: List<CelestialBody>, camera: SpaceCamera = SpaceCamera(), exploration: com.xekep.space.sim.ExplorationState? = null): JSONObject =
         JSONObject(scenes.encode(SandboxSnapshot(bodies,camera.center,camera.zoom,0.0,0L,preset=SandboxPresetKind.Empty,exploration=exploration)))
@@ -97,12 +102,12 @@ class SessionRecovery(context: Context, file: File = File(context.filesDir,"sess
             .put("successfulLaunches",JSONArray(run.successfulLaunches.toList())).put("practice",run.practice)
             .put("waveDelay",run.waveDelay).put("planetId",run.planetId).put("endless",run.endless)
             .put("orbitCleanup",run.orbitCleanup)
+            .put("waveDamaged",run.waveDamaged)
             .put("offered",JSONArray(run.offeredUpgradeWaves.toList())).put("chosen",JSONArray(run.chosenUpgradeWaves.toList()))
         val upgrades=JSONObject(); run.upgrades.forEach { (kind,level) -> upgrades.put(kind.name,level) }; result.put("upgrades",upgrades)
         run.upgradeOffer?.let { result.put("offer",JSONObject().put("wave",it.wave).put("choices",JSONArray(it.choices.map { x -> x.name })).put("bonus",it.convoyBonus).put("salvageBonus",it.salvageBonus)) }
         run.challenge?.let { result.put("challenge",JSONObject().put("parentId",it.parentId).put("ids",JSONArray(it.ids.toList())).put("failed",it.failed).put("rewarded",it.rewarded)) }
         run.convoy?.let { result.put("convoy",JSONObject().put("bodyId",it.bodyId).put("hull",it.hull).put("elapsed",it.elapsed).put("status",it.status.name).put("bonusAwarded",it.bonusAwarded)) }
-        run.strategy?.let { result.put("strategyBattle",encodeStrategy(it)) }
         run.sideEvent?.let { result.put("sideEvent",encodeSideEvent(it)) }
         result.put("eventRandomState",run.eventRandomState)
         result.put("nextEventWave",run.nextEventWave).put("eventsCompleted",run.eventsCompleted)
@@ -113,7 +118,7 @@ class SessionRecovery(context: Context, file: File = File(context.filesDir,"sess
             .put("angle",it.angle).put("elapsed",it.elapsed).put("defeated",it.defeated)) }
         result.put("shots",JSONArray().also { array -> run.combat.projectiles.forEach { shot -> array.put(JSONObject()
             .put("position",vec(shot.position)).put("velocity",vec(shot.velocity)).put("owner",shot.ownerId).put("remaining",shot.remaining)
-            .put("hostile",shot.hostile).put("damage",shot.damage).put("height",shot.height).put("vertical",shot.verticalVelocity)) } })
+            .put("damage",shot.damage).put("height",shot.height).put("vertical",shot.verticalVelocity)) } })
         result.put("craft",JSONArray().also { array -> run.combat.craft.forEach { (id,status) -> array.put(JSONObject().put("id",id)
             .put("age",status.age).put("cooldown",status.cooldown).put("target",status.targetId)) } })
         return result
@@ -127,7 +132,7 @@ class SessionRecovery(context: Context, file: File = File(context.filesDir,"sess
         val times=root.getJSONArray("pendingSeconds"); require(times.length() == pending.size && pending.size <= 18)
         val difficulty=ArcadeDifficulty.valueOf(root.getString("difficulty"))
         val levels=root.getJSONObject("upgrades"); val upgrades=levels.keys().asSequence().associate { key -> ArcadeUpgrade.valueOf(key) to levels.getInt(key).also { require(it in 0..2) } }
-        val offer=root.optJSONObject("offer")?.let { obj -> val array=obj.getJSONArray("choices"); require(array.length() in 1..3)
+        val offer=root.optJSONObject("offer")?.let { obj -> val array=obj.getJSONArray("choices"); require(array.length() in 1..4)
             ArcadeUpgradeOffer(obj.getInt("wave").also { require(it > 0) },List(array.length()) { ArcadeUpgrade.valueOf(array.getString(it)) },obj.getBoolean("bonus"),obj.optBoolean("salvageBonus",false)) }
         val challenge=root.optJSONObject("challenge")?.let { ArcadeChallenge(it.getLong("parentId"),it.getJSONArray("ids").longSet(),it.getBoolean("failed"),it.getBoolean("rewarded")) }
         val convoy=root.optJSONObject("convoy")?.let { ArcadeConvoy(it.getLong("bodyId"),it.getInt("hull").also { x -> require(x in 0..3) },
@@ -142,7 +147,7 @@ class SessionRecovery(context: Context, file: File = File(context.filesDir,"sess
         val projectiles=List(shots.length()) { index -> val obj=shots.getJSONObject(index)
             SpaceProjectile(readVec(obj.getJSONObject("position")),readVec(obj.getJSONObject("velocity")),obj.getLong("owner"),
                 obj.getDouble("remaining").also { require(it in 0.0..5.0) },obj.getDouble("damage").also { require(it in 0.0..10000.0) },
-                obj.getDouble("height").also { require(it in -1e6..1e6) },obj.getDouble("vertical").also { require(it in -5000.0..5000.0) },obj.optBoolean("hostile",false)) }
+                obj.getDouble("height").also { require(it in -1e6..1e6) },obj.getDouble("vertical").also { require(it in -5000.0..5000.0) }) }
         val statuses=root.getJSONArray("craft"); require(statuses.length() <= 1000)
         val craft=List(statuses.length()) { index -> val obj=statuses.getJSONObject(index)
             obj.getLong("id") to CraftStatus(obj.getDouble("age").also { require(it in 0.0..1e8) },obj.getDouble("cooldown").also { require(it in -5.0..5.0) },
@@ -156,9 +161,9 @@ class SessionRecovery(context: Context, file: File = File(context.filesDir,"sess
             pending=pending.mapIndexed { index,body -> PendingThreat(body,times.getDouble(index).also { require(it in 0.0..10.0) }) },
             launches=root.getInt("launches").also { require(it >= 0) },successfulLaunches=root.getJSONArray("successfulLaunches").longSet(),practice=root.getBoolean("practice"),
             combat=ArcadeCombat(projectiles,craft),upgrades=upgrades,offeredUpgradeWaves=root.getJSONArray("offered").intSet(),chosenUpgradeWaves=root.getJSONArray("chosen").intSet(),
+            waveDamaged=root.optBoolean("waveDamaged",true),
             upgradeOffer=offer,challenge=challenge,waveDelay=value("waveDelay",0.0..1e8),planetId=if (root.isNull("planetId")) null else root.getLong("planetId"),convoy=convoy,endless=root.getBoolean("endless"),
             orbitCleanup=root.optDouble("orbitCleanup",0.0).also { require(it in 0.0..OrbitCleanupSeconds) },
-            strategy=root.optJSONObject("strategyBattle")?.let { decodeStrategy(it,scene.bodies) },
             sideEvent=root.optJSONObject("sideEvent")?.let(::decodeSideEvent),nextEventWave=root.optInt("nextEventWave",4).also { require(it in 1..10000000) },
             eventRandomState=if (root.isNull("eventRandomState")) null else root.getLong("eventRandomState").also { require(it != 0L) },
             eventsCompleted=root.optInt("eventsCompleted",0).also { require(it in 0..10000000) },

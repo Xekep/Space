@@ -14,8 +14,9 @@ internal fun indicatorBounds(fallback: Rect, origin: Offset, top: Rect?, bottom:
     return Rect(fallback.left,first+inset,fallback.right,last-inset)
 }
 
-internal fun SpaceGameState.indicatorBounds(fallback: Rect,padding: Float): Rect =
-    indicatorBounds(fallback,sceneOrigin,arcadeHudTop,arcadeHudBottom,padding)
+internal fun SpaceGameState.indicatorBounds(fallback: Rect,padding: Float): Rect {
+    return indicatorBounds(fallback,sceneOrigin,arcadeHudTop,arcadeHudBottom,padding)
+}
 
 internal fun indicatorAnchor(viewport: IntSize,bounds: Rect): Offset {
     val center=Offset(viewport.width/2f,viewport.height/2f)

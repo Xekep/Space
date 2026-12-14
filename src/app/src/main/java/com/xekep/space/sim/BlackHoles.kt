@@ -62,7 +62,7 @@ internal fun collapseMassiveRemnants(after: List<CelestialBody>,before: List<Cel
             body.mass <= (old[body.id]?.mass ?: body.mass)) body else {
             events+=CollisionEvent(body.kind,BodyKind.BlackHole,body.position,velocity=body.velocity,
                 seed=body.id.toInt(),collapseRadius=body.radius)
-            body.copy(kind=BodyKind.BlackHole,solar=null,color=androidx.compose.ui.graphics.Color(0xFFCB9BFF),
+            body.copy(kind=BodyKind.BlackHole,solar=null,stellarAge=null,material=null,color=androidx.compose.ui.graphics.Color(0xFFCB9BFF),
                 radius=if (body.physicalScale) (.03*cbrt(body.mass/12000)).toFloat()
                     else (10*cbrt(body.mass/12000)).toFloat(),trail=listOf(body.position))
         }

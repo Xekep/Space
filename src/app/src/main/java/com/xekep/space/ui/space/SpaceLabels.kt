@@ -27,7 +27,6 @@ fun BodyKind.spawnDescriptionId(): Int = when (this) {
 @StringRes
 fun AppMode.labelId(): Int = when (this) {
     AppMode.Arcade -> R.string.arcade
-    AppMode.Strategy -> R.string.strategy
     AppMode.Sandbox -> R.string.sandbox
 }
 
@@ -78,6 +77,8 @@ fun com.xekep.space.sim.CelestialBody.labelId(): Int = when (solar) {
     com.xekep.space.sim.SolarBody.Titan -> R.string.titan
     com.xekep.space.sim.SolarBody.Triton -> R.string.triton
     null -> when {
+        isDebris -> R.string.body_fragment
+        material != null && kind == BodyKind.Ambient -> R.string.galaxy_planet
         orbitalDetail == com.xekep.space.sim.OrbitalDetail.ArtificialSatellite -> R.string.artificial_satellite
         orbitalDetail == com.xekep.space.sim.OrbitalDetail.RingGrain -> R.string.ring_grain
         orbitParentId != null && galaxySystemId != null -> if (orbitParentId == galaxySystemId) R.string.galaxy_planet else R.string.galaxy_moon

@@ -37,6 +37,7 @@ class MenuRedesignUiTest {
         compose.onNodeWithTag("menu-primary").assertIsDisplayed()
         compose.onNodeWithTag("menu-language").assertIsDisplayed()
         shot("menu-redesign-arcade.png")
+        compose.onNodeWithTag("difficulty-Normal").performClick()
         compose.onNodeWithTag("menu-info").performClick()
         compose.onNodeWithText(context.getString(R.string.difficulty_details,4,"1.0")).assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.close)).performClick()

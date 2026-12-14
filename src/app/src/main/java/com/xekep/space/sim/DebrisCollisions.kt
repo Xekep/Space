@@ -80,10 +80,22 @@ internal fun debrisCollisions(bodies: List<CelestialBody>,previous: List<Celesti
             ?: relative.normalized().takeUnless { it == Vec2.Zero } ?: Vec2(1.0,0.0)
         val escape=sqrt(800.0*mass/(a.radius+b.radius+forceSoftening(a,b)))
         val energy=.5*(a.mass*b.mass/mass)*speed*speed
-        val perImpact=if (bodies.size >= BARNES_HUT_THRESHOLD) 2 else if (bodies.size >= 80) 4 else 6
+        val strength=(a.mass*(a.material?.strength ?: 1.0)+b.mass*(b.material?.strength ?: 1.0))/mass
+        val disruption = a.isPlanet && b.isPlanet && (a.material != null || b.material != null) &&
+            energy > mass * escape * escape * .32 * strength
+        val perImpact=when {
+            bodies.size >= BARNES_HUT_THRESHOLD -> 2
+            bodies.size >= 80 -> 4
+            disruption -> 10
+            else -> 6
+        }
         val count=if (a.isDebris || b.isDebris || speed <= max(12.0,escape*.3)) 0
             else minOf(perImpact,MAX_SANDBOX_BODIES-activeCount,budget.remaining)/2*2
-        val loss=if (count == 0) 0.0 else min(a.mass,b.mass)*(speed/(escape+1)*.04).coerceIn(.015,.12)
+        val loss=when {
+            count == 0 -> 0.0
+            disruption -> mass*(energy/(mass*escape*escape*strength)).coerceIn(.45,.85)
+            else -> min(a.mass,b.mass)*(speed/(escape+1)*.04).coerceIn(.015,.12)
+        }
         val volume=a.radius.toDouble().pow(3)+b.radius.toDouble().pow(3)
         val remnantRadius=cbrt(volume*(1-loss/mass)).toFloat()
         if (count > 0) {
@@ -92,12 +104,12 @@ internal fun debrisCollisions(bodies: List<CelestialBody>,previous: List<Celesti
             val spread=min(sqrt(2*energy*.25/loss),speed*.5)
             val tangent=normal.perpendicular()
             repeat(count/2) { pair ->
-                val angle=(pair-(count/2-1)*.5)*.45
+                val angle=if (disruption) PI*pair/(count/2) else (pair-(count/2-1)*.5)*.45
                 val direction=tangent*cos(angle)+normal*sin(angle)
                 for (sign in listOf(-1.0,1.0)) result+=CelestialBody(newId(),
-                    position+direction*(sign*(remnantRadius+radius*2.5)),velocity+direction*(sign*spread),loss/count,radius,
+                    position+direction*(sign*max(remnantRadius+radius*2.5,radius*2.2/sin(PI/count))),velocity+direction*(sign*spread),loss/count,radius,
                     Color((a.color.red+b.color.red)*.5f,(a.color.green+b.color.green)*.5f,(a.color.blue+b.color.blue)*.5f),
-                    physicalScale=a.physicalScale || b.physicalScale,isDebris=true,galaxyParticle=a.galaxyParticle && b.galaxyParticle)
+                    physicalScale=a.physicalScale || b.physicalScale,isDebris=true,material=if (a.mass >= b.mass) a.material else b.material,galaxyParticle=a.galaxyParticle && b.galaxyParticle)
             }
         }
         val dominant=if (a.mass >= b.mass) a else b
@@ -108,7 +120,7 @@ internal fun debrisCollisions(bodies: List<CelestialBody>,previous: List<Celesti
         }
         result[i]=dominant.copy(mass=mass-loss,position=position,velocity=velocity,radius=remnantRadius,
             kind=kind,solar=null,physicalScale=a.physicalScale || b.physicalScale,
-            isDebris=a.isDebris && b.isDebris,trail=listOf(position))
+            isDebris=(disruption && count>0) || a.isDebris && b.isDebris,trail=listOf(position))
         if (count > 0 || speed > max(4.0,escape*.02))
             events+=CollisionEvent(a.kind,b.kind,position,velocity=velocity,seed=(a.id xor b.id).toInt(),debrisImpact=true)
     }

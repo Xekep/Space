@@ -14,7 +14,8 @@ import com.xekep.space.R
 
 @Composable
 internal fun ArcadeUpgradeDialog(game: SpaceGameState) {
-    val offer=game.arcade?.upgradeOffer ?: return
+    val run=game.arcade ?: return
+    val offer=run.upgradeOffer ?: return
     Dialog(onDismissRequest=game::openMenu) {
         Surface(shape=spaceShape(24.dp),color=MaterialTheme.colorScheme.surface,
             modifier=Modifier.fillMaxWidth().heightIn(max=560.dp).retroFrame().testTag("arcade-upgrade-dialog")) {
@@ -22,12 +23,17 @@ internal fun ArcadeUpgradeDialog(game: SpaceGameState) {
                 Text(if (offer.salvageBonus) stringResource(R.string.salvage_upgrade_title) else if (offer.convoyBonus) stringResource(R.string.convoy_upgrade_title) else stringResource(R.string.upgrade_title,offer.wave),style=MaterialTheme.typography.titleLarge)
                 Text(stringResource(if (offer.salvageBonus) R.string.salvage_upgrade_help else if (offer.convoyBonus) R.string.convoy_upgrade_description else if (offer.wave == 3) R.string.guardian_unlocked else R.string.upgrade_description),
                     style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                if (run.resting && run.wave != 20) Text(
+                    stringResource(R.string.next_wave,stringResource(waveForecast(run.wave+1))),
+                    Modifier.testTag("next-wave"), style=MaterialTheme.typography.labelMedium)
+                if (offer.choices.size == 4) Text(stringResource(R.string.clean_wave_choice),
+                    Modifier.testTag("clean-wave"),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.secondary)
                 for (upgrade in offer.choices) {
                     Surface(onClick={ game.chooseArcadeUpgrade(upgrade) },shape=spaceShape(14.dp),
                         color=MaterialTheme.colorScheme.secondary.copy(alpha=.10f),
                         modifier=Modifier.fillMaxWidth().retroFrame(MaterialTheme.colorScheme.secondary).testTag("arcade-upgrade-${upgrade.name}")) {
-                        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                            Text(stringResource(upgrade.labelId()),style=MaterialTheme.typography.titleSmall,
+                        Column(Modifier.padding(horizontal=14.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                            Text(stringResource(upgrade.labelId()) + if (run.level(upgrade) == 1) "  II" else "",style=MaterialTheme.typography.titleSmall,
                                 color=MaterialTheme.colorScheme.secondary)
                             Text(stringResource(upgrade.descriptionId()),style=MaterialTheme.typography.bodySmall)
                         }

@@ -39,6 +39,39 @@ class CommercialFlowTest {
             assertFalse(game.flightPractice);assertTrue(game.menuOpen)
         }
     }
+    @Test fun labsResolveOnRealPhysicsAndReplayCanBeUndone() = kotlinx.coroutines.runBlocking {
+        for (kind in listOf(ExperimentKind.Collision,ExperimentKind.Capture)) {
+            val game=SpaceGameState().apply { resize(IntSize(900,1400)); beginExperiment(kind,"Lab") }
+            val original = game.sandbox!!
+            game.toggleSandboxPause()
+            repeat(80) {
+                if (kind == ExperimentKind.Collision) game.updateSandboxAsync(.1) else game.update(.1)
+            }
+            assertTrue(kind.name,game.sandbox!!.experiment!!.completed)
+            val result = game.sandbox
+            game.replayExperiment()
+            assertTrue(game.sandbox!!.paused)
+            assertFalse(game.sandbox!!.experiment!!.completed)
+            assertEquals(original.camera,game.camera)
+            game.undo()
+            assertEquals(result,game.sandbox)
+            game.dismissExperiment()
+            assertNull(game.sandbox!!.experiment)
+        }
+    }
+
+    @Test fun placingAMoonOnTheMarkedPlanetCompletesTheOrbitLab() {
+        val game=SpaceGameState().apply { resize(IntSize(900,1400)); beginExperiment(ExperimentKind.Orbit,"Lab") }
+        val planet=game.bodies.last()
+        game.selectBody(planet.id)
+        game.prepareOrbit()
+        val point=planet.position+Vec2(20.0,0.0)
+        game.launch(TouchPreview(point,point,0),.1)
+        assertTrue(game.sandbox!!.experiment!!.completed)
+        game.undo()
+        assertFalse(game.sandbox!!.experiment!!.completed)
+    }
+
     @Test fun experimentsStartPausedWithDifferentPhysicalTasks() {
         for (kind in ExperimentKind.entries) {
             val game=SpaceGameState();game.resize(IntSize(900,1400));game.beginExperiment(kind,"Lab")

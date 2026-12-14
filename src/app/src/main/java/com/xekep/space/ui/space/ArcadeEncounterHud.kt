@@ -17,6 +17,23 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.xekep.space.R
 
+private fun WaveCharacter.labelId() = when (this) {
+    WaveCharacter.Approach -> R.string.wave_approach
+    WaveCharacter.Swarm -> R.string.wave_swarm
+    WaveCharacter.Siege -> R.string.wave_siege
+    WaveCharacter.Pincer -> R.string.wave_pincer
+    WaveCharacter.Recovery -> R.string.wave_recovery
+    WaveCharacter.Escort -> R.string.wave_escort
+    WaveCharacter.Giant -> R.string.challenge_giant
+    WaveCharacter.Carrier -> R.string.carrier_name
+}
+
+internal fun waveForecast(wave: Int) = when (wave) {
+    7, 13 -> R.string.salvage_forecast
+    11 -> R.string.planet_arrived
+    else -> waveCharacter(wave).labelId()
+}
+
 @Composable
 internal fun ArcadeEncounterHud(game: SpaceGameState) {
     val run=game.arcade ?: return
@@ -37,16 +54,7 @@ internal fun ArcadeEncounterHud(game: SpaceGameState) {
         return
     }
     if (!run.resting && run.character != WaveCharacter.Giant && !(run.character == WaveCharacter.Escort && run.convoy?.status == ConvoyStatus.Approaching)) {
-        val label=if (run.planetId != null && run.wave == 11 && run.wavePhase.seconds < 3) R.string.planet_arrived else when (run.character) {
-            WaveCharacter.Approach -> R.string.wave_approach
-            WaveCharacter.Swarm -> R.string.wave_swarm
-            WaveCharacter.Siege -> R.string.wave_siege
-            WaveCharacter.Pincer -> R.string.wave_pincer
-            WaveCharacter.Recovery -> R.string.wave_recovery
-            WaveCharacter.Escort -> R.string.wave_escort
-            WaveCharacter.Giant -> R.string.challenge_giant
-            WaveCharacter.Carrier -> R.string.carrier_name
-        }
+        val label=if (run.planetId != null && run.wave == 11 && run.wavePhase.seconds < 3) R.string.planet_arrived else run.character.labelId()
         Text(stringResource(label),Modifier.fillMaxWidth().testTag("wave-character"),textAlign=TextAlign.Center,
             style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }

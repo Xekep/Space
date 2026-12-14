@@ -16,7 +16,8 @@ fun DrawScope.drawExplosions(effects: List<Explosion>, viewport: IntSize, camera
     effects.forEach { burst ->
         val center = worldToScreen(burst.position + burst.drift * burst.age, viewport, camera, zoom)
         if (burst.collapseRadius > 0f) {
-            drawCollapse(burst,center,zoom,reducedFlashes)
+            if (burst.supernova) drawSupernova(burst,center,zoom,reducedFlashes)
+            else drawCollapse(burst,center,zoom,reducedFlashes)
             return@forEach
         }
         val progress = (burst.age / burst.duration).toFloat()

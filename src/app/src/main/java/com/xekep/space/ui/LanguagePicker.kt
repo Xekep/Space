@@ -3,11 +3,16 @@ package com.xekep.space.ui
 import android.content.Context
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import com.xekep.space.ui.space.SpaceWordmark
+import com.xekep.space.ui.space.MenuCosmos
+import com.xekep.space.ui.space.rememberMenuPhase
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import com.xekep.space.ui.space.spaceShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,7 +29,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.xekep.space.R
 import java.util.Locale
 
@@ -58,10 +62,8 @@ private fun LanguageChoices(current: AppLanguage, onChoose: (AppLanguage) -> Uni
             Surface(onClick = { onChoose(language) },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("language-${language.tag}")
                     .semantics { selected = active; role = Role.RadioButton },
-                shape = spaceShape(14.dp),
-                color = if (active) MaterialTheme.colorScheme.primary.copy(alpha = .12f) else Color.Transparent,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                border = BorderStroke(1.dp, if (active) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = .14f))) {
+                color = if (active) Color(0xFF233340) else Color(0xC0060910),
+                contentColor = if (active) Color(0xFFFFBD6B) else MaterialTheme.colorScheme.onSurface) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(language.nativeName, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     if (active) Text("✓", color = MaterialTheme.colorScheme.primary)
@@ -74,11 +76,11 @@ private fun LanguageChoices(current: AppLanguage, onChoose: (AppLanguage) -> Uni
 @Composable
 fun FirstLaunchLanguagePicker(settings: LanguageSettings) {
     val current = AppLanguage.forLocale(LocalConfiguration.current.locales[0])
-    Box(Modifier.fillMaxSize().background(Color(0xFF050B19)).safeDrawingPadding().padding(20.dp)
-        .testTag("first-language-screen"), contentAlignment = Alignment.Center) {
-        Column(Modifier.widthIn(max = 380.dp).fillMaxWidth().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Text("SPACE", letterSpacing = 5.sp, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+    Box(Modifier.fillMaxSize().testTag("first-language-screen"), contentAlignment = Alignment.BottomCenter) {
+        MenuCosmos(Modifier.fillMaxSize(), rememberMenuPhase())
+        Column(Modifier.safeDrawingPadding().padding(22.dp).widthIn(max=380.dp).fillMaxWidth()
+            .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            SpaceWordmark()
             Text(stringResource(R.string.choose_language), color = MaterialTheme.colorScheme.onBackground,
                 style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             LanguageChoices(current, settings::choose)
@@ -92,8 +94,17 @@ fun LanguageMenuButton(modifier: Modifier = Modifier.fillMaxWidth()) {
     val settings = remember(context) { LanguageSettings(context) }
     val current = AppLanguage.forLocale(LocalConfiguration.current.locales[0])
     var choosing by remember { mutableStateOf(false) }
-    TextButton(onClick = { choosing = true }, modifier = modifier.testTag("menu-language")) {
-        Text(stringResource(R.string.language_setting, current.nativeName))
+    val languageLabel = stringResource(R.string.language_setting, current.nativeName)
+    TextButton(onClick = { choosing = true }, modifier = modifier.testTag("menu-language")
+        .semantics { contentDescription = languageLabel }) {
+        Canvas(Modifier.size(18.dp)) {
+            val stroke = Stroke(1.25.dp.toPx())
+            drawCircle(Color.White, style=stroke)
+            drawOval(Color.White,Offset(size.width*.29f,0f),Size(size.width*.42f,size.height),style=stroke)
+            drawLine(Color.White,Offset(0f,center.y),Offset(size.width,center.y),stroke.width)
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(current.nativeName,style=MaterialTheme.typography.labelLarge,color=Color.White)
     }
     if (choosing) AlertDialog(onDismissRequest = { choosing = false },
         title = { Text(stringResource(R.string.choose_language)) },

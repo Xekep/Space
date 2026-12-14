@@ -21,7 +21,7 @@ class HudFlowUiTest {
     @get:Rule val compose=createComposeRule()
     @Suppress("UNCHECKED_CAST")
     private fun setRun(game: SpaceGameState,run: ArcadeSession) {
-        val field=SpaceGameState::class.java.getDeclaredField("arcadeRun\$delegate").apply { isAccessible=true }
+        val field=SpaceGameState::class.java.getDeclaredField("arcade\$delegate").apply { isAccessible=true }
         (field.get(game) as MutableState<ArcadeSession?>).value=run
     }
 
@@ -33,7 +33,7 @@ class HudFlowUiTest {
         compose.mainClock.advanceTimeBy(48)
         val clean=game.arcade!!.copy(elapsed=24.5,spawnTimer=1000.0,pending=emptyList())
         compose.runOnIdle { setRun(game,clean) }; compose.mainClock.advanceTimeBy(48)
-        compose.onNodeWithTag("wave-rest-status").assertTextEquals(localized.getString(R.string.rest))
+        compose.onNodeWithTag("wave-rest-status").assertTextEquals(localized.getString(R.string.forecast,localized.getString(R.string.wave_swarm),4))
         val meteor=clean.bodies.first().copy(id=99999,position=Vec2(2000.0,2000.0),kind=BodyKind.Meteor)
         compose.runOnIdle { setRun(game,clean.copy(bodies=clean.bodies+meteor)) }; compose.mainClock.advanceTimeBy(48)
         compose.onNodeWithTag("wave-rest-status").assertTextEquals(localized.getString(R.string.arrivals_ended))

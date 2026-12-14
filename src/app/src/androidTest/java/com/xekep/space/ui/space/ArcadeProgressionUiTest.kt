@@ -19,7 +19,7 @@ class ArcadeProgressionUiTest {
     // Fixture injection stays in tests; no debug controls are exposed to players.
     @Suppress("UNCHECKED_CAST")
     private fun replaceSession(game: SpaceGameState, session: ArcadeSession) {
-        val field=SpaceGameState::class.java.getDeclaredField("arcadeRun\$delegate")
+        val field=SpaceGameState::class.java.getDeclaredField("arcade\$delegate")
         field.isAccessible=true
         (field.get(game) as MutableState<ArcadeSession?>).value=session
         SimulationEngine.reserveBodyIds(session.bodies+session.pending.map { it.body })
@@ -79,7 +79,7 @@ class ArcadeProgressionUiTest {
         val core=game.bodies.first { it.kind == BodyKind.Core }
         val craft=CelestialBody(SimulationEngine.newBodyId(),core.position+Vec2(240.0,0.0),Vec2(0.0,100.0),24.0,8f,Color.Cyan,BodyKind.Ship)
         replaceSession(game,game.arcade!!.copy(elapsed=80.0,bodies=listOf(core,craft),
-            upgradeOffer=ArcadeUpgradeOffer(3,listOf(ArcadeUpgrade.Fleet,ArcadeUpgrade.Engines,ArcadeUpgrade.Reactor)),
+            upgradeOffer=ArcadeUpgradeOffer(3,listOf(ArcadeUpgrade.Fleet,ArcadeUpgrade.Engines,ArcadeUpgrade.Reactor,ArcadeUpgrade.Guns)),
             offeredUpgradeWaves=setOf(3)))
         compose.setContent { SpaceTheme { SpaceSceneRoot(game) } }
         compose.mainClock.advanceTimeByFrame()
@@ -89,6 +89,9 @@ class ArcadeProgressionUiTest {
             game.launch(TouchPreview(Vec2.Zero,Vec2.Zero,0),0.0)
             assertEquals(before,game.arcade)
         }
+        compose.onNodeWithTag("clean-wave").assertExists()
+        compose.onNodeWithTag("next-wave").assertExists()
+        compose.onNodeWithTag("arcade-upgrade-Guns").performScrollTo().assertIsDisplayed()
         shot("arcade-upgrade-choice.png")
         compose.runOnIdle { game.openMenu() }
         compose.mainClock.advanceTimeByFrame()

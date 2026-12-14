@@ -89,6 +89,9 @@ data class CelestialBody(
     val pitch: Double = 0.0, // Radians; positive climbs toward the viewer.
     val roll: Double = 0.0, // Radians; positive banks to the craft's right.
     val explorationRegion: Long? = null,
+    val material: PlanetMaterial? = null,
+    val stellarAge: Double? = null, // Null keeps existing systems stable until evolution is requested.
+
 )
 
 data class CollisionEvent(
@@ -416,25 +419,29 @@ object SimulationEngine {
         controlledId: Long? = null,
         collisionMode: SandboxCollisionMode = SandboxCollisionMode.Merge,
         manualDepthScale: Double = 1.0,
+        reservedBodies: Int = 0,
     ): StepResult {
         if (bodies.any { it.orbitalDetail != null }) {
             val main = bodies.filter { it.orbitalDetail == null }
-            val result = stepSandbox(main, dt, referenceEnergy, collisionsEnabled, controlledId, collisionMode,manualDepthScale)
+            val result = stepSandbox(main, dt, referenceEnergy, collisionsEnabled, controlledId, collisionMode,manualDepthScale,
+                reservedBodies + bodies.size-main.size)
             return OrbitalDetails.advance(bodies, result, dt)
         }
-        return stepInternal(
+        val result = stepInternal(
             bodies = bodies,
             dt = dt,
             collisionsEnabled = collisionsEnabled,
             // A powered scene is an open energy system; correcting to its launch energy cancels thrust.
-            energyReference = if (collisionsEnabled || bodies.size >= BARNES_HUT_THRESHOLD || bodies.any { it.isVehicle || it.kind == BodyKind.BlackHole || it.physicalScale || it.explorationRegion != null }) null else referenceEnergy,
+            energyReference = if (collisionsEnabled || bodies.size >= BARNES_HUT_THRESHOLD || bodies.any { it.isVehicle || it.isDebris || it.kind == BodyKind.BlackHole || it.physicalScale || it.explorationRegion != null }) null else referenceEnergy,
             substepLimit = if (bodies.size >= BARNES_HUT_THRESHOLD) sandboxStepLimit(bodies) else if (bodies.any { it.physicalScale }) min(
                 if (collisionsEnabled || bodies.size < 40) sandboxSubstep else 1.0/30.0,sandboxStepLimit(bodies))
                 else if (collisionsEnabled || bodies.size < 40) sandboxSubstep else sandboxStepLimit(bodies),
             controlledId = controlledId,
             collisionMode = collisionMode,
             manualDepthScale = manualDepthScale,
+            reservedBodies = reservedBodies,
         )
+        return evolveStars(result,dt,reservedBodies)
     }
 
     /** Bound RK4 steps by local gravitational timescales and relative travel, keeping the
@@ -483,6 +490,7 @@ object SimulationEngine {
         controlledId: Long? = null,
         collisionMode: SandboxCollisionMode = SandboxCollisionMode.Merge,
         manualDepthScale: Double = 1.0,
+        reservedBodies: Int = 0,
     ): StepResult {
         if (bodies.isEmpty() || dt <= 0.0) {
             return StepResult(bodies = bodies, collisions = emptyList())
@@ -497,7 +505,8 @@ object SimulationEngine {
         var remaining = dt
         var current = bodies
         val collisions = mutableListOf<CollisionEvent>()
-        val ejecta=EjectaBudget(if (bodies.size >= BARNES_HUT_THRESHOLD) 16 else if (bodies.size >= 80) 32 else 1000)
+        val ejecta=EjectaBudget(minOf(MAX_SANDBOX_BODIES-reservedBodies-bodies.size,
+            if (bodies.size >= BARNES_HUT_THRESHOLD) 16 else if (bodies.size >= 80) 32 else 1000).coerceAtLeast(0))
         while (remaining > 1e-6) {
             val substep = min(remaining, substepLimit)
             val previous = current
@@ -633,7 +642,7 @@ object SimulationEngine {
             velocity = nextVelocity,
             mass = totalMass,
             radius = if (nextKind == BodyKind.BlackHole) (dominant.radius*kotlin.math.cbrt(totalMass/dominant.mass)).toFloat()
-                else if (first.physicalScale && second.physicalScale)
+                else if (first.material != null || second.material != null || first.physicalScale && second.physicalScale)
                 kotlin.math.cbrt(first.radius.toDouble().pow(3) + second.radius.toDouble().pow(3)).toFloat()
                 else radiusForMass(totalMass),
             color = nextColor,

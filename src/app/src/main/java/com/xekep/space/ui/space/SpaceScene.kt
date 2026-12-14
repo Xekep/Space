@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -230,7 +232,7 @@ fun SpaceSceneRoot(state: SpaceGameState? = null) {
                     val dt=((frame-previousFrame)/1_000_000_000.0).coerceAtLeast(0.0)
                     if (game.mode == AppMode.Sandbox && (game.bodies.size >= 40 || game.sandbox?.collisionsEnabled == true)) {
                         game.updateSandboxPresentation(dt)
-                        if (!game.menuOpen && !game.sandboxOverlayOpen && game.sandbox?.paused == false && game.orbitSourceId == null) {
+                        if (!game.menuOpen && !game.sandboxOverlayOpen && game.sandbox?.paused == false && !game.planningWorld && game.orbitSourceId == null) {
                             if (game.bodies.size >= 160) drawNanos=SystemClock.elapsedRealtimeNanos()
                             if (calculation?.isActive != true) {
                                 val elapsed=if (previousPhysics == 0L) dt else ((frame-previousPhysics)/1e9).coerceAtLeast(0.0)
@@ -247,10 +249,6 @@ fun SpaceSceneRoot(state: SpaceGameState? = null) {
 
     val solarLabels = remember(game, game.sceneGeneration) { SolarLabelLayout() }
     val viewport = game.viewport
-    LaunchedEffect(game, game.mode, game.menuOpen, game.arcadeHudTop, game.arcadeHudBottom,
-        game.sceneOrigin, viewport, game.touchPreview == null) {
-        game.updateStrategyOverview()
-    }
     val camera by remember(game) { derivedStateOf { game.camera } }
     // Both sessions are retained, but only the active one contributes effects.
     val arcade = game.arcade.takeIf { game.mode != AppMode.Sandbox }
@@ -274,7 +272,7 @@ fun SpaceSceneRoot(state: SpaceGameState? = null) {
         if (sandboxBurst != null && game.mode == AppMode.Sandbox) haptic.impact()
     }
     val accent = if (game.mode != AppMode.Sandbox) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
-    val preview = game.touchPreview.takeUnless { game.tacticalMode }
+    val preview = game.touchPreview
     val candidate = preview?.let { game.previewBody(it, (frameNanos - it.startedAtNanos).coerceAtLeast(0L) / 1_000_000_000.0) }
     val previewMass = candidate?.mass
     val prediction = remember(frameNanos / 80_000_000L, preview?.currentWorld, game.orbitSourceId, game.spawnKind) {
@@ -311,7 +309,7 @@ fun SpaceSceneRoot(state: SpaceGameState? = null) {
             val bodies = game.bodies
             interpolation.begin(bodies,game.sandboxEditRevision,drawNanos,
                 game.mode == AppMode.Sandbox && bodies.size >= 160 && !game.menuOpen && !game.sandboxOverlayOpen &&
-                    game.sandbox?.paused == false && game.orbitSourceId == null && game.touchPreview == null)
+                    game.sandbox?.paused == false && !game.planningWorld && game.orbitSourceId == null && game.touchPreview == null)
             val tracked=game.cameraTarget
             val renderCamera=if (tracked != null) camera.copy(center=if (tracked.id == controlledId && !game.following) camera.center+interpolation.position(tracked)-tracked.position else interpolation.position(tracked)) else camera
             rotate((game.cameraRotation*180/PI).toFloat()) {
@@ -322,11 +320,15 @@ fun SpaceSceneRoot(state: SpaceGameState? = null) {
                 val y = ((it.position.y - renderCamera.center.y * renderCamera.zoom * 0.06) % size.height + size.height) % size.height
                 val tiles=if (abs(game.cameraRotation) > .001) -1..1 else 0..0
                 for (tileX in tiles) for (tileY in tiles) {
-                    drawCircle(Color.White.copy(alpha = it.alpha), it.radius, Offset(x.toFloat()+tileX*size.width, y.toFloat()+tileY*size.height))
+                    drawCircle(Color.White.copy(alpha = if (game.mode==AppMode.Sandbox && game.fieldVisible) it.alpha*.27f else it.alpha), it.radius, Offset(x.toFloat()+tileX*size.width, y.toFloat()+tileY*size.height))
                 }
             }
-            if (game.mode == AppMode.Sandbox) drawSolarOrbits(bodies, viewport, renderCamera.center, renderCamera.zoom, game.hiddenSolarOrbits)
-            else { drawArrivalPortals(game,renderCamera); drawArcadeEncounterRoutes(game,renderCamera); drawCampaignObjects(game,renderCamera,!options.reducedFlashes && android.animation.ValueAnimator.areAnimatorsEnabled()); drawStrategy(game,renderCamera,!options.reducedFlashes && android.animation.ValueAnimator.areAnimatorsEnabled()) }
+            if (game.mode == AppMode.Sandbox) {
+                if (game.fieldVisible) drawGravityField(bodies,renderCamera,game.viewport,economy)
+                drawSolarOrbits(bodies, viewport, renderCamera.center, renderCamera.zoom, game.hiddenSolarOrbits)
+                if (game.draft != null) drawPlacement(game,renderCamera)
+            }
+            else { drawArrivalPortals(game,renderCamera); drawArcadeEncounterRoutes(game,renderCamera); drawCampaignObjects(game,renderCamera,!options.reducedFlashes && android.animation.ValueAnimator.areAnimatorsEnabled()); drawSideEvent(game,renderCamera,!options.reducedFlashes && android.animation.ValueAnimator.areAnimatorsEnabled()) }
             bodies.filter { it.waypoints.isNotEmpty() }.forEach { drawFlightRoute(it.position,it.waypoints,viewport,renderCamera.center,renderCamera.zoom,it.color,it.routePath,it.routeDistance) }
             candidate?.takeIf { it.waypoints.isNotEmpty() }?.let { drawFlightRoute(it.position,it.waypoints,viewport,renderCamera.center,renderCamera.zoom,accent,it.routePath,showMarkers=true) }
             val trailBodies=visibleTrailBodies(bodies,viewport,renderCamera,game.cameraRotation,density,game.selectedBodyId,controlledId)
@@ -341,12 +343,8 @@ fun SpaceSceneRoot(state: SpaceGameState? = null) {
             }
             trailBodies.filter { !it.isVehicle || it.flightHeight == 0.0 }.forEach(::renderTrail)
             val flightTrailIds=trailBodies.filter { it.isVehicle && it.flightHeight != 0.0 }.map { it.id }.toSet()
-            val strategyBases = arcade?.strategy?.bases.orEmpty()
             drawWorldBodies(visibleSolarBodies(bodies,renderCamera.zoom,density).filterNot { body ->
-                body.id in arcade?.carrier?.nodeIds.orEmpty() || strategyBases.any { it.id == body.id }
-            }.map { body ->
-                val enemy=arcade?.strategy?.enemies?.get(body.id)
-                if (enemy != null) body.copy(kind=enemy.kind,fuelRemaining=com.xekep.space.sim.vehicleFuelCapacity(enemy.kind)) else body
+                body.id in arcade?.carrier?.nodeIds.orEmpty()
             },viewport,renderCamera,game.cameraRotation,
                 controlledId,largeVehicleIcons,interpolation,economy || bodies.size >= 160,bodies,game.pilotVisualZoom,
                 vehicleTrail={ if (it.id in flightTrailIds) renderTrail(it) })
@@ -356,7 +354,8 @@ fun SpaceSceneRoot(state: SpaceGameState? = null) {
                         worldToScreen(body.position,viewport,renderCamera.center,renderCamera.zoom),style=Stroke(1.dp.toPx()))
                 }
             }
-            drawExplosions(if (game.mode == AppMode.Sandbox) game.explosions else arcade?.explosions.orEmpty(), viewport, renderCamera.center, renderCamera.zoom, options.reducedFlashes)
+            if (game.mode == AppMode.Sandbox) drawExperimentGuide(game, renderCamera, viewport)
+            drawExplosions(if (game.mode == AppMode.Sandbox && game.rewindSteps == null) game.explosions else arcade?.explosions.orEmpty(), viewport, renderCamera.center, renderCamera.zoom, options.reducedFlashes)
             arcade?.combat?.projectiles?.forEach { shot ->
                 val point = worldToScreen(shot.position, viewport, renderCamera.center, renderCamera.zoom)
                 drawLine(Color(0xFF9EF8FF), point - shot.velocity.normalized().toOffset() * 10.dp.toPx(), point, 2.dp.toPx())
@@ -391,13 +390,12 @@ fun SpaceSceneRoot(state: SpaceGameState? = null) {
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
                 val compactPilot=options.flightControl == com.xekep.space.input.FlightControlMode.Joystick && game.controlledVehicleId != null
                 val compactHeight = maxHeight < 400.dp
-                val toolsHeight = maxHeight * if (game.mode == AppMode.Strategy && compactHeight) 0.45f else 0.60f
+                val toolsHeight = maxHeight * 0.60f
                 Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.SpaceBetween) {
                     Column(Modifier.onGloballyPositioned { game.arcadeHudTop=it.boundsInRoot() },verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         ArcadeTopHud(game,compactPilot)
                         if (game.mode == AppMode.Arcade) ArcadeEncounterHud(game)
-                        if (game.mode == AppMode.Strategy) StrategyTrainingHud(game)
                         SideEventHud(game)
                         arcade?.challenge?.takeIf { it.ids.isNotEmpty() }?.let { challenge ->
                             Text(if (challenge.parentId in challenge.ids) context.getString(R.string.challenge_giant) else
@@ -406,8 +404,12 @@ fun SpaceSceneRoot(state: SpaceGameState? = null) {
                                 textAlign=androidx.compose.ui.text.style.TextAlign.Center,
                                 style=MaterialTheme.typography.labelMedium,color=Color(0xFFFFA46B))
                         }
-                        if (game.mode == AppMode.Arcade && arcade?.wavePhase?.resting == true && !(arcade.wave == 20 && arcade.carrier?.defeated == false)) Text(
-                            context.getString(if (arcade.threatsCleared) R.string.rest else R.string.arrivals_ended),
+                        if (game.mode == AppMode.Arcade && arcade?.wavePhase?.resting == true && !arcade.practice && !(arcade.wave == 20 && arcade.carrier?.defeated == false)) Text(
+                            when {
+                                !arcade.resting -> context.getString(R.string.arrivals_ended)
+                                arcade.wave == 20 -> context.getString(R.string.rest)
+                                else -> context.getString(R.string.forecast,context.getString(waveForecast(arcade.wave+1)),arcade.wavePhase.restSecondsLeft)
+                            },
                             modifier=Modifier.fillMaxWidth().testTag("wave-rest-status"),textAlign=androidx.compose.ui.text.style.TextAlign.Center,
                             style = MaterialTheme.typography.labelMedium, color = accent)
                     }
@@ -424,18 +426,17 @@ fun SpaceSceneRoot(state: SpaceGameState? = null) {
                         game.feedback?.let { Text(context.getString(it),modifier=Modifier.fillMaxWidth(),
                             textAlign=androidx.compose.ui.text.style.TextAlign.Center,style = MaterialTheme.typography.bodySmall, color = accent) }
                         PilotHud(game, options.flightControl == com.xekep.space.input.FlightControlMode.Joystick)
-                        if (candidate == null) { if (!game.tacticalMode) ArcadeSelectionHud(game) }
+                        if (candidate == null) ArcadeSelectionHud(game)
                         else Column(Modifier.align(Alignment.CenterHorizontally),horizontalAlignment=Alignment.CenterHorizontally) {
                             BodyDetailsText(candidate, showHullClass=true)
                             if (compactPilot && previewCost != null) Text(context.getString(R.string.launch_energy)+" −${previewCost.roundToInt()}",
                                 Modifier.testTag("launch-cost"),style=MaterialTheme.typography.labelSmall,
                                 color=if (previewCost > arcade!!.energy) MaterialTheme.colorScheme.error else accent)
                         }
-                        if (game.mode == AppMode.Strategy) StrategyHud(game)
-                        if (!compactPilot && !game.tacticalMode) ArcadeSpawnControls(game, options, tilt.available)
+                        if (!compactPilot) ArcadeSpawnControls(game, options, tilt.available)
                         if (game.orbitSource != null) TextButton(onClick = game::clearSelection) { Text(context.getString(R.string.cancel_orbit)) }
                         if (!compactPilot && game.mode != AppMode.Sandbox && arcade != null) {
-                            ArcadeEnergyHud(Modifier.fillMaxWidth().testTag("arcade-launch-energy"), (arcade.energy / arcade.maxEnergy).toFloat(), arcade.energy,arcade.maxEnergy,previewCost, compactHeight,if (game.mode == AppMode.Strategy) R.string.strategy_energy else R.string.launch_energy)
+                            ArcadeEnergyHud(Modifier.fillMaxWidth().testTag("arcade-launch-energy"), (arcade.energy / arcade.maxEnergy).toFloat(), arcade.energy,arcade.maxEnergy,previewCost, compactHeight,R.string.launch_energy)
                         }
 
                     }
@@ -446,26 +447,35 @@ fun SpaceSceneRoot(state: SpaceGameState? = null) {
         CoreDirectionIndicator(game)
 
         if (!game.menuOpen && game.mode != AppMode.Sandbox && arcade != null && arcade.lives <= 0) {
-            if (game.mode == AppMode.Strategy) StrategyVictory(game,false)
-            else GameOverOverlay(Modifier.align(Alignment.Center), arcade.score, game.bestScore, arcade.destroyed,
+            GameOverOverlay(Modifier.align(Alignment.Center), arcade.score, game.bestScore, arcade.destroyed,
                 elapsed = arcade.elapsed, wave = arcade.wave, accuracy = arcade.accuracy,
                 carrierOverrun=arcade.carrier?.let { !it.defeated && it.elapsed >= arcade.carrierDeadline } == true,
                 onRetry = game::restartCombat, onMenu = game::openMenu)
         }
-        if (!game.menuOpen && game.arcadeCompletionPending) { if (game.mode == AppMode.Strategy) StrategyVictory(game) else ArcadeCompletionDialog(game) }
+        if (!game.menuOpen && game.arcadeCompletionPending) ArcadeCompletionDialog(game)
         else if (!game.menuOpen && game.arcadeUpgradePending) ArcadeUpgradeDialog(game)
         if (game.menuOpen) {
             val menuPhase=rememberMenuPhase()
             MenuCosmos(Modifier.fillMaxSize(),menuPhase,retroConsole,economy)
-            SpaceMenu(game, summaries, notice ?: if (game.recoveryFailed || game.recoverySaveFailed) context.getString(R.string.recovery_unavailable) else null, options = options, orbitPhase=menuPhase,
+            val menuNotice = when {
+                game.recoveryFailed || game.recoverySaveFailed -> context.getString(R.string.recovery_unavailable)
+                game.feedback == R.string.practice_flight_done -> context.getString(R.string.practice_flight_done)
+                game.feedback == R.string.lag_paused -> context.getString(R.string.lag_paused)
+                else -> notice
+            }
+            SpaceMenu(game, summaries, menuNotice, options = options, orbitPhase=menuPhase,
                 onExport = { game.pendingExport = game.snapshot(System.currentTimeMillis()); exportScene.launch("${game.sandbox?.name?.replace(Regex("[^A-Za-z0-9_-]"), "_") ?: context.getString(R.string.space)}.space.json") },
                 onImport = { importScene.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
                 onSaveSlot = { slot ->
                     game.snapshot(System.currentTimeMillis())?.let {
-                        storage.save(slot, it)
-                        game.markSaved()
-                        summaries = storage.summaries()
-                        notice = context.getString(R.string.saved_slot, slot)
+                        notice = try {
+                            storage.save(slot, it)
+                            game.markSaved()
+                            summaries = storage.summaries()
+                            context.getString(R.string.saved_slot, slot)
+                        } catch (_: Exception) {
+                            context.getString(R.string.save_failed)
+                        }
                     }
                 },
                 onLoadSlot = { slot ->

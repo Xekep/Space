@@ -50,7 +50,6 @@ class JoystickUiTest {
             compose.runOnIdle {
                 when (mode) {
                     AppMode.Arcade -> game.startArcade()
-                    AppMode.Strategy -> { game.startStrategy(); game.toggleTactics() }
                     AppMode.Sandbox -> game.startSandbox(SandboxPresetKind.Empty)
                 }
             }

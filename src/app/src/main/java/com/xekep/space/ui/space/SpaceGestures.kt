@@ -14,8 +14,27 @@ import com.xekep.space.sim.*
 
 private data class WaypointTap(val id: PointerId, val start: Offset, val primary: Offset)
 
-fun Modifier.spaceGestures(game: SpaceGameState, hasSession: Boolean): Modifier = pointerInput(game, game.menuOpen, hasSession, game.sandboxOverlayOpen, game.arcadeUpgradePending, game.tacticalMode) {
+fun Modifier.spaceGestures(game: SpaceGameState, hasSession: Boolean): Modifier = pointerInput(game, game.menuOpen, hasSession, game.sandboxOverlayOpen, game.arcadeUpgradePending, game.planningWorld) {
     if (game.menuOpen || !hasSession || game.sandboxOverlayOpen || game.arcadeUpgradePending) return@pointerInput
+    if (game.rewindSteps != null) return@pointerInput
+    if (game.draft != null) {
+        awaitEachGesture {
+            val down=awaitFirstDown()
+            var zooming=false
+            do {
+                val event=awaitPointerEvent()
+                if (event.changes.count { it.pressed }>=2) zooming=true
+                if (zooming) {
+                    if (event.changes.count { it.pressed && it.previousPressed }>=2)
+                        game.transformCamera(event.calculateCentroid(useCurrent=false),event.calculatePan(),event.calculateZoom())
+                } else event.changes.firstOrNull { it.id==down.id && !it.isConsumed }?.let { pointer ->
+                    game.draft?.let { game.setPlacement(it.copy(point=game.worldAt(pointer.position))) }
+                }
+                event.changes.forEach { it.consume() }
+            } while (event.changes.any { it.pressed })
+        }
+        return@pointerInput
+    }
     awaitEachGesture {
         val down = awaitFirstDown()
         val startedAt = SystemClock.elapsedRealtimeNanos()
@@ -24,7 +43,7 @@ fun Modifier.spaceGestures(game: SpaceGameState, hasSession: Boolean): Modifier 
         game.touchPreview = initial.copy(tapBodyId=tapped)
         var cameraGesture = false
         var launched = false
-        val vehicle = !game.tacticalMode && (game.spawnKind == BodyKind.Ship || game.spawnKind == BodyKind.Rocket)
+        val vehicle = (game.spawnKind == BodyKind.Ship || game.spawnKind == BodyKind.Rocket)
         val points = mutableListOf<Vec2>()
         var waypointTap: WaypointTap? = null
         fun addPoint(position: Offset) {

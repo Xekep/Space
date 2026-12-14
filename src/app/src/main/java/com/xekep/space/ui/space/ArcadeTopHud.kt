@@ -7,6 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
@@ -40,7 +42,23 @@ fun ArcadeTopHud(game: SpaceGameState, compactPilot: Boolean = false) {
         BoxWithConstraints {
         val tight=maxWidth < 360.dp || (maxWidth < 460.dp && LocalDensity.current.fontScale > 1.2f)
         val locale=LocalConfiguration.current.locales[0]
-        Row(Modifier.padding(horizontal=4.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
+        Row(Modifier.drawBehind {
+            if (session.practice || session.endless) return@drawBehind
+            val inset = 20.dp.toPx()
+            val step = (size.width - 2 * inset) / 20
+            if (step <= 0) return@drawBehind
+            val y = size.height - 3.dp.toPx()
+            for (wave in 1..20) {
+                val color = when {
+                    wave < session.wave || wave == session.wave && session.resting -> accent
+                    wave == session.wave -> Color.White
+                    wave == 10 || wave == 15 || wave == 20 -> Color(0xFFFFA46B)
+                    else -> accent.copy(alpha=.2f)
+                }
+                val x = inset + (wave - 1) * step
+                drawLine(color, Offset(x, y), Offset(x + step * .76f, y), 2.dp.toPx(), StrokeCap.Round)
+            }
+        }.padding(horizontal=4.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
             IconButton(onClick=game::openMenu,modifier=Modifier.size(48.dp).testTag("open-menu")
                 .semantics { contentDescription=menu }) {
                 PixelCanvas(Modifier.size(22.dp)) {
@@ -50,10 +68,14 @@ fun ArcadeTopHud(game: SpaceGameState, compactPilot: Boolean = false) {
             }
             Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically) {
                 val stats=listOf(R.string.score to if (tight) compactScore(session.score,locale) else session.score.roundToInt().toString(), R.string.hull to session.lives.toString(),
-                    (if (session.strategy != null) R.string.strategy_bases_short else R.string.wave) to (session.strategy?.bases?.size ?: session.wave).toString())+if (tight || session.strategy != null) emptyList() else listOf(R.string.combo to "x${"%.1f".format(session.combo)}")
+                    R.string.wave to session.wave.toString())+if (tight) emptyList() else listOf(R.string.combo to "x${"%.1f".format(session.combo)}")
                 for ((label,value) in stats) {
                     val name=stringResource(label)
-                    val full=if (label == R.string.score) session.score.roundToInt().toString() else value
+                    val full=when {
+                        label == R.string.score -> session.score.roundToInt().toString()
+                        label == R.string.wave && !session.practice && !session.endless -> "$value/20"
+                        else -> value
+                    }
                     Column(Modifier.weight(1f).padding(horizontal=2.dp).semantics(mergeDescendants=true) { contentDescription=name; stateDescription=full },horizontalAlignment=Alignment.CenterHorizontally) {
                     Text(name,style=MaterialTheme.typography.labelSmall,maxLines=1,overflow=TextOverflow.Ellipsis,
                         color=MaterialTheme.colorScheme.onSurfaceVariant)

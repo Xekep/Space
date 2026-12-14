@@ -12,7 +12,7 @@ data class ArcadeSideEvent(val kind: SideEventKind, val position: Vec2, val rema
 
 internal fun prepareSideEvent(run: ArcadeSession, random: Random): ArcadeSession {
     if (run.practice || run.lives <= 0 || run.wave < run.nextEventWave || run.sideEvent?.status == SideEventStatus.Active ||
-        (run.strategy == null && run.wave in listOf(7,10,13,15,20)) || (run.strategy == null && run.wave >= 20) || run.strategy?.victory == true) return run
+        run.wave in listOf(7,10,13,15) || run.wave >= 20) return run
     val core=run.bodies.firstOrNull { it.kind == BodyKind.Core } ?: return run
     // A separate persisted stream must not alter the composition or timing of attack waves.
     val eventRandom=SessionRandom(run.eventRandomState ?: (random as? SessionRandom)?.state ?: 73L)
@@ -28,7 +28,7 @@ internal fun advanceSideEvent(before: ArcadeSession, run: ArcadeSession, dt: Dou
     val event=run.sideEvent?.takeIf { it.status == SideEventStatus.Active } ?: return run
     val core=run.bodies.firstOrNull { it.kind == BodyKind.Core } ?: return run
     val old=before.bodies.associateBy { it.id }
-    val visitors=run.bodies.filter { it.isVehicle && (run.strategy != null || it.id == controlledId || it.waypoints.isNotEmpty() || old[it.id]?.waypoints?.isNotEmpty() == true) }
+    val visitors=run.bodies.filter { it.isVehicle && (it.id == controlledId || it.waypoints.isNotEmpty() || old[it.id]?.waypoints?.isNotEmpty() == true) }
     var position=event.position
     if (event.kind != SideEventKind.Rescue) position+=lootDriftVelocity(event.kind.ordinal+40)*minOf(dt,event.remaining)
     val completed: Boolean

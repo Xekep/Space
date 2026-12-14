@@ -76,6 +76,10 @@ fun DrawScope.drawBody(
         }
         return
     }
+    if (body.material != null && body.kind == BodyKind.Ambient && (!simple || body.radius*zoom>5f)) {
+        drawWorkshopBody(body,center,bodyScreenRadius(body,zoom,density))
+        return
+    }
     if (simple && body.solar == null && body.kind in listOf(BodyKind.Ambient,BodyKind.Player)) {
         val radius=if (body.galaxySystemId != null) bodyScreenRadius(body,zoom,density) else (body.radius*zoom).coerceIn(2.5f,38f)
         if (body.orbitParentId == body.galaxySystemId && body.galaxySystemId != null && body.mass > 60 && zoom > .12f) {
@@ -245,6 +249,7 @@ fun bodyScreenRadius(body: CelestialBody, zoom: Float, density: Float, largeVehi
             (if (body.physicalScale) 180f else 24f)*density*hullScale) else rendered)*body.flightVisualScale()
     }
     if (body.galaxySystemId != null) return (body.radius*zoom).coerceIn(minOf(3f,body.radius*.65f)*density,38f*density)
+    if (body.material!=null && !body.isDebris) return (body.radius*zoom).coerceIn(6f*density,80f*density)
     val solar = body.solar ?: return (body.radius * zoom).coerceIn(4f, 38f)
     // Readable catalogue symbols at overview scale; zoom reveals physical size ratios.
     val minimum = when (solar) {

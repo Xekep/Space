@@ -12,6 +12,8 @@ import com.xekep.space.sim.SandboxPresetKind
 import com.xekep.space.sim.Vec2
 import com.xekep.space.sim.SolarBody
 import com.xekep.space.sim.SandboxCollisionMode
+import com.xekep.space.ui.space.ExperimentKind
+import com.xekep.space.ui.space.ExperimentProgress
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -30,6 +32,7 @@ data class SandboxSnapshot(
     val name: String = preset.title,
     val collisionMode: SandboxCollisionMode = SandboxCollisionMode.Merge,
     val exploration: ExplorationState? = null,
+    val experiment: ExperimentProgress? = null,
 )
 
 data class SandboxSlotSummary(
@@ -76,6 +79,10 @@ class SandboxStorage(context: Context) {
         root.put("collisionsEnabled", snapshot.collisionsEnabled)
         root.put("collisionMode",snapshot.collisionMode.name)
         snapshot.exploration?.let { root.put("exploration",encodeExploration(it)) }
+        snapshot.experiment?.let { lab ->
+            root.put("experiment", JSONObject().put("kind", lab.kind.name).put("completed", lab.completed)
+                .put("target", lab.targetId).put("partner", lab.partnerId))
+        }
         root.put("preset", snapshot.preset.name)
         root.put("name", snapshot.name)
         root.put(
@@ -102,6 +109,8 @@ class SandboxStorage(context: Context) {
                     .put("solarOrbitScale", body.solarOrbitScale)
                     .put("orbitalDetail", body.orbitalDetail?.name ?: "")
                     .put("isDebris",body.isDebris)
+                    .put("material",body.material?.name)
+                    .put("stellarAge",body.stellarAge)
                     .put("explorationRegion",body.explorationRegion)
                     .put("galaxyParticle",body.galaxyParticle)
                     .put("galaxySystemId",body.galaxySystemId)
@@ -226,7 +235,9 @@ class SandboxStorage(context: Context) {
                         heading = heading,flightHeight=height,verticalVelocity=vertical,pitch=pitch,roll=roll,
                         waypoints = points, routeSpeed = routeSpeed, routeTolerance = routeTolerance,
                         pilotThrottle = pilotThrottle,
-                        pilotTargetSpeed=targetSpeed,isDebris=body.optBoolean("isDebris",false),
+                        material=if (body.isNull("material")) null else com.xekep.space.sim.PlanetMaterial.valueOf(body.getString("material")),
+                    stellarAge=if (body.isNull("stellarAge")) null else body.getDouble("stellarAge").also { require(it >= 0 && it < 1) },
+                    pilotTargetSpeed=targetSpeed,isDebris=body.optBoolean("isDebris",false),
                         explorationRegion=if (body.isNull("explorationRegion") || !body.has("explorationRegion")) null else body.getLong("explorationRegion").also { require(validRegionKey(it)) },
                         shipClass=shipClass,fuelConsumptionScale=fuelScale,
                         galaxyParticle=body.optBoolean("galaxyParticle",false),
@@ -260,6 +271,15 @@ class SandboxStorage(context: Context) {
             name = root.optString("name", "Universe").take(40),
             collisionMode=runCatching { SandboxCollisionMode.valueOf(root.optString("collisionMode","Merge")) }.getOrDefault(SandboxCollisionMode.Merge),
             exploration=exploration,
+            experiment=root.optJSONObject("experiment")?.let { lab ->
+                val kind = ExperimentKind.entries.firstOrNull { it.name == lab.optString("kind") }
+                val target = lab.optLong("target")
+                val partner = lab.optLong("partner")
+                if (kind != null && target > 0 && partner > 0 && target != partner &&
+                    root.optString("preset") == SandboxPresetKind.Empty.name)
+                    ExperimentProgress(kind, target, partner, lab.optBoolean("completed"))
+                else null
+            },
         )
     }
 

@@ -138,6 +138,7 @@ internal fun advanceArcade(input: ArcadeSession, dt: Double, random: Random, con
     }
     if (!waveMaySpawn(wave,cycle,challenge,current.practice) && !(wave == 20 && current.carrier?.defeated == false)) timer=maxOf(timer,.25)
     val advanced=current.copy(bodies = bodies, lives = lives, elapsed = elapsed, pending = pending, spawnTimer = timer,
+        waveDamaged=hit || (wave == current.wave && current.waveDamaged),
         waveDelay=waveDelay,challenge=challenge,arrivalPortals=portals,orbitCleanup=orbitCleanup,
         energy = (current.energy + dt * current.energyRegen + stopped * 8.0).coerceAtMost(current.maxEnergy), score = score,
         destroyed = current.destroyed + stopped, combo = combo, lastIntercept = lastIntercept, immunity = immunity,

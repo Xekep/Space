@@ -18,7 +18,6 @@ const val SandboxMaxZoom = 5000.0f
 
 enum class AppMode {
     Arcade,
-    Strategy,
     Sandbox,
 }
 
@@ -78,14 +77,13 @@ fun distance(first: Offset, second: Offset): Float {
 fun minimumZoom(mode: AppMode): Float {
     return when (mode) {
         AppMode.Arcade -> ArcadeMinZoom
-        AppMode.Strategy -> .01f
         AppMode.Sandbox -> SandboxMinZoom
     }
 }
 
 fun maximumZoom(mode: AppMode): Float {
     return when (mode) {
-        AppMode.Arcade, AppMode.Strategy -> ArcadeMaxZoom
+        AppMode.Arcade -> ArcadeMaxZoom
         AppMode.Sandbox -> SandboxMaxZoom
     }
 }

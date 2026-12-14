@@ -4,7 +4,7 @@ import kotlin.math.*
 import kotlin.random.Random
 
 data class DebrisParticle(val velocity: Vec2, val size: Float, val spin: Float, val ember: Boolean)
-data class Explosion(val position: Vec2, val drift: Vec2, val particles: List<DebrisParticle>, val age: Double = 0.0,val seed: Int = 0,val collapseRadius: Float = 0f) {
+data class Explosion(val position: Vec2, val drift: Vec2, val particles: List<DebrisParticle>, val age: Double = 0.0,val seed: Int = 0,val collapseRadius: Float = 0f, val supernova: Boolean = false) {
     val duration: Double get() = if (collapseRadius > 0f) COLLAPSE_DURATION else DURATION
     companion object {
         const val DURATION = 1.2
@@ -12,7 +12,7 @@ data class Explosion(val position: Vec2, val drift: Vec2, val particles: List<De
         const val MAX_BURSTS = 12
         fun from(event: CollisionEvent): Explosion {
             if (event.collapseRadius > 0f) return Explosion(event.position,event.velocity,emptyList(),
-                seed=event.seed,collapseRadius=event.collapseRadius)
+                seed=event.seed,collapseRadius=event.collapseRadius,supernova=event.debrisImpact)
             val random = Random(event.seed)
             return Explosion(event.position, event.velocity, List(24) { index ->
                 val angle = random.nextDouble(2 * PI)

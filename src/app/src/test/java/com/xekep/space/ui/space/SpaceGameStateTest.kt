@@ -148,7 +148,7 @@ class SpaceGameStateTest {
             for (zoomChange in listOf(0.3f, 1f, 3f)) {
                 for (direction in listOf(Offset(-1f, -1f), Offset(-1f, 1f), Offset(1f, -1f), Offset(1f, 1f))) {
                     val game = game(proceduralWorlds=false)
-                    when (mode) { AppMode.Arcade -> game.startArcade(); AppMode.Strategy -> { game.startStrategy();game.toggleTactics() }; AppMode.Sandbox -> game.startSandbox(SandboxPresetKind.Empty) }
+                    when (mode) { AppMode.Arcade -> game.startArcade(); AppMode.Sandbox -> game.startSandbox(SandboxPresetKind.Empty) }
                     val screenPoint = Offset(540f, 960f)
                     game.transformCamera(screenPoint, direction * 5000f, 1f)
                     game.transformCamera(screenPoint, Offset.Zero, zoomChange)

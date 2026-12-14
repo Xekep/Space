@@ -27,7 +27,7 @@ class ArcadeProgressionTest {
     @Test fun upgradeOfferFreezesFuelThreatsAndClocksAndCannotBeChosenTwice() {
         val before=run(3,23.99).copy(bodies=listOf(core(),ship()))
         val offered=advanceArcade(before,.02,Random(42))
-        assertEquals(3,offered.upgradeOffer!!.wave); assertEquals(3,offered.upgradeOffer!!.choices.distinct().size)
+        assertEquals(3,offered.upgradeOffer!!.wave); assertEquals(4,offered.upgradeOffer!!.choices.distinct().size)
         assertFalse(ArcadeUpgrade.Repair in offered.upgradeOffer!!.choices)
         assertEquals(offered,advanceArcade(offered,1.0,Random(42)))
         val choice=offered.upgradeOffer!!.choices.first()
@@ -37,6 +37,25 @@ class ArcadeProgressionTest {
         assertNull(advanceArcade(picked,.1,Random(42)).upgradeOffer)
         assertNull(advanceArcade(before.copy(practice=true),.02,Random(42)).upgradeOffer)
     }
+    @Test fun hitsPersistUntilNextWaveAndOnlyScheduledOffersGainAnOption() {
+        val impact=core().copy(id=2,kind=BodyKind.Meteor,mass=140.0)
+        val damaged=advanceArcade(run(3,5.0).copy(bodies=listOf(core(),impact)),.02,Random(12))
+        assertTrue(damaged.waveDamaged)
+        val before=damaged.copy(elapsed=79.99)
+        val ordinary=advanceArcade(before,.02,Random(7))
+        val clean=advanceArcade(before.copy(waveDamaged=false),.02,Random(7))
+        assertEquals(3,ordinary.upgradeOffer!!.choices.size)
+        assertEquals(ordinary.upgradeOffer!!.choices,clean.upgradeOffer!!.choices.take(3))
+        assertEquals(4,clean.upgradeOffer!!.choices.distinct().size)
+        assertEquals(ordinary.score,clean.score,0.0)
+        val picked=selectUpgrade(ordinary,ordinary.upgradeOffer!!.choices.first()).copy(elapsed=83.99)
+        val next=advanceArcade(picked,.02,Random(7))
+        assertEquals(4,next.wave)
+        assertFalse(next.waveDamaged)
+        val salvage=ArcadeSalvage(7,Vec2.Zero,status=SalvageStatus.Collected)
+        assertEquals(3,offerUpgrade(run(7).copy(salvage=salvage),Random(1)).upgradeOffer!!.choices.size)
+    }
+
     @Test fun upgradesAffectActualWeaponsEnergyAndFuelWithoutRefillingTheTank() {
         val base=run(3,24.0).copy(bodies=listOf(core(),ship()),energy=90.0)
         fun choose(upgrade: ArcadeUpgrade)=selectUpgrade(base.copy(upgradeOffer=ArcadeUpgradeOffer(3,listOf(upgrade))),upgrade)

@@ -14,9 +14,8 @@ internal val ArcadeSession.fuelScale: Double get() = .85.pow(level(ArcadeUpgrade
 internal val ArcadeSession.gunIntervalScale: Double get() = .85.pow(level(ArcadeUpgrade.Guns))
 val ArcadeSession.maxEnergy: Double get() = MaxEnergy + 20 * level(ArcadeUpgrade.Reactor)
 internal val ArcadeSession.energyRegen: Double get() = EnergyRegenPerSecond + 2 * level(ArcadeUpgrade.Reactor)
-val ArcadeSession.guardianUnlocked: Boolean get() = strategy != null || (!practice && (wave >= 4 || 3 in chosenUpgradeWaves))
+val ArcadeSession.guardianUnlocked: Boolean get() = (!practice && (wave >= 4 || 3 in chosenUpgradeWaves))
 internal fun ArcadeSession.launchLimit(kind: BodyKind): Int {
-    if (strategy != null) return when (kind) { BodyKind.Ship -> 12; BodyKind.Rocket -> 24; else -> 30 }
     val tier=if (practice) 0 else when { wave >= 15 -> 3; wave >= 10 -> 2; wave >= 5 -> 1; else -> 0 }
     return when (kind) {
         BodyKind.Ship -> 3 + tier + level(ArcadeUpgrade.Fleet)
@@ -33,9 +32,11 @@ internal fun offerUpgrade(run: ArcadeSession, random: Random): ArcadeSession {
     if (!bonus && !salvageBonus && run.wave == 20 && run.carrier?.defeated == true) return run
     if (!bonus && !salvageBonus && (!run.resting || run.wave in run.offeredUpgradeWaves ||
         (run.wave !in listOf(3,6,10) && (run.wave < 15 || run.wave % 5 != 0)))) return run
+    // A clean scheduled wave widens the choice, without granting an extra level or consuming more RNG.
+    val limit = if (!bonus && !salvageBonus && !run.waveDamaged) 4 else 3
     val choices=ArcadeUpgrade.entries.filter {
         run.level(it) < 2 && (it != ArcadeUpgrade.Repair || run.lives < run.difficulty.lives)
-    }.shuffled(random).take(3)
+    }.shuffled(random).take(limit)
     if (choices.isEmpty()) return run.copy(
         convoy=if (bonus) run.convoy!!.copy(bonusAwarded=true) else run.convoy,
         salvage=if (salvageBonus) run.salvage!!.copy(rewarded=true) else run.salvage,

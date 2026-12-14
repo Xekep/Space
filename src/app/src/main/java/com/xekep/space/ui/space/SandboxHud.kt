@@ -31,6 +31,7 @@ import com.xekep.space.sim.simulationSpeedLabel
 import com.xekep.space.sim.BodyKind
 import com.xekep.space.sim.CelestialBody
 import com.xekep.space.sim.Vec2
+import com.xekep.space.sim.isStar
 import com.xekep.space.sim.SatellitePlacement
 import com.xekep.space.sim.satellitePlacement
 import kotlin.math.roundToInt
@@ -61,7 +62,11 @@ fun SandboxHud(game: SpaceGameState, candidate: CelestialBody?, options: com.xek
     LaunchedEffect(game.selectedBodyId) { editing = false; deleting = false }
     val compactPilot=options.flightControl == com.xekep.space.input.FlightControlMode.Joystick && game.controlledVehicleId != null
     val accent = MaterialTheme.colorScheme.primary
-    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
+    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        val dock=maxWidth>=560.dp && maxWidth>maxHeight*1.25f && !compactPilot && selection!=null
+        val controls=if (dock) Modifier.align(Alignment.BottomEnd).width(minOf(360.dp,maxWidth*.45f))
+            .heightIn(max=(maxHeight-54.dp).coerceAtLeast(48.dp)).verticalScroll(rememberScrollState())
+        else Modifier.align(Alignment.BottomCenter).fillMaxWidth()
         Surface(Modifier.retroFrame().align(Alignment.TopCenter).fillMaxWidth().blockWorldTouches(), shape = spaceShape(20.dp),
             color = Color(0xDB0B1425), contentColor = MaterialTheme.colorScheme.onSurface) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -74,7 +79,22 @@ fun SandboxHud(game: SpaceGameState, candidate: CelestialBody?, options: com.xek
                 if (compactPilot) PilotExitButton(game) else HudButton("fit", context.getString(R.string.fit_system), "fit-system", game::fitCamera)
             }
         }
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (game.planningWorld) WorkshopPanel(game)
+        else Column(controls, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (!compactPilot && game.orbitSourceId == null && candidate == null) {
+                game.sandbox?.experiment?.let { lab ->
+                    Surface(Modifier.retroFrame().blockWorldTouches().testTag("experiment-status"),
+                        shape=spaceShape(16.dp), color=Color(0xEF14223A)) {
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            HudButton("replay",context.getString(R.string.lab_replay),"experiment-replay",game::replayExperiment)
+                            Text(context.getString(lab.message), Modifier.weight(1f).padding(vertical=4.dp),
+                                style=MaterialTheme.typography.bodySmall, textAlign=TextAlign.Center,
+                                color=if (lab.completed) Color(0xFF80FFDF) else MaterialTheme.colorScheme.onSurface)
+                            HudButton("close",context.getString(R.string.close),"experiment-close",game::dismissExperiment)
+                        }
+                    }
+                }
+            }
             game.tutorialText?.let { message ->
                 Surface(Modifier.retroFrame().blockWorldTouches(), shape = spaceShape(16.dp), color = MaterialTheme.colorScheme.surface) {
                     Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -110,6 +130,7 @@ fun SandboxHud(game: SpaceGameState, candidate: CelestialBody?, options: com.xek
                                 overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
                             HudButton("close", context.getString(R.string.close), "clear-selection", game::clearSelection)
                         }
+                        if (game.selectedBody?.isStar==true) StellarControls(game)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                             HudButton("focus", context.getString(R.string.focus_body), "focus-body", game::focusSelected)
                             HudButton("follow", context.getString(if (game.following) R.string.stop_following else R.string.follow),
@@ -121,6 +142,8 @@ fun SandboxHud(game: SpaceGameState, candidate: CelestialBody?, options: com.xek
                     }
                 }
             }
+            if (!compactPilot && !game.flightPractice && game.orbitSourceId==null && candidate==null && game.tutorialStep<0)
+                WorkshopBar(game)
             if (!compactPilot) Surface(Modifier.retroFrame().blockWorldTouches().testTag("sandbox-spawn-panel"), shape = spaceShape(22.dp), color = Color(0xEF0B1425), contentColor = MaterialTheme.colorScheme.onSurface) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     HudButton(if (scene.paused) "play" else "pause", context.getString(if (scene.paused) R.string.play else R.string.pause),
@@ -140,7 +163,8 @@ fun SandboxHud(game: SpaceGameState, candidate: CelestialBody?, options: com.xek
     }
     if (editing || deleting) game.selectedBody?.let { body ->
         if (editing) BodyEditDialog(body.mass, body.velocity, onDismiss = { editing = false },
-            onApply = { mass, velocity -> game.editSelected(mass, velocity); editing = false }, body = body)
+            onApply = { mass, velocity, radius, material -> game.editSelected(mass, velocity, radius, material); editing = false },
+            onBurst = { game.breakSelected(); editing=false }, body = body, room=game.bodies.size<=com.xekep.space.sim.MAX_SANDBOX_BODIES-2)
         if (deleting) AlertDialog(onDismissRequest = { deleting = false }, title = { Text(context.getString(R.string.delete_body_question)) },
             confirmButton = { TextButton(onClick = { game.deleteSelected(); deleting = false }, modifier = Modifier.testTag("confirm-delete")) { Text(context.getString(R.string.delete)) } },
             dismissButton = { TextButton(onClick = { deleting = false }) { Text(context.getString(R.string.cancel)) } })
@@ -224,6 +248,11 @@ private fun HudButton(glyph: String, label: String, tag: String, onClick: () -> 
                 "orbit" -> { drawOval(color,Offset(w*.08f,h*.28f),androidx.compose.ui.geometry.Size(w*.84f,h*.44f),style=androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx())); drawCircle(color,w*.1f,center); drawCircle(color,w*.09f,Offset(w*.82f,h*.65f)) }
                 "edit" -> { line(.18f,.8f,.78f,.2f); line(.32f,.86f,.86f,.32f); line(.18f,.8f,.15f,.95f); line(.15f,.95f,.32f,.86f); line(.78f,.2f,.86f,.32f) }
                 "delete" -> { line(.12f,.24f,.88f,.24f); line(.38f,.1f,.62f,.1f); line(.23f,.34f,.28f,.9f); line(.77f,.34f,.72f,.9f); line(.28f,.9f,.72f,.9f); line(.42f,.42f,.42f,.76f); line(.58f,.42f,.58f,.76f) }
+                "replay" -> {
+                    drawArc(color, -90f, 305f, false, Offset(w*.13f,h*.13f), androidx.compose.ui.geometry.Size(w*.74f,h*.74f),
+                        style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx(),cap=StrokeCap.Round))
+                    line(.5f,.13f,.66f,.02f); line(.5f,.13f,.62f,.29f)
+                }
                 "menu" -> listOf(.25f, .5f, .75f).forEach { line(.1f, it, .9f, it) }
                 "pause" -> { line(.32f, .15f, .32f, .85f); line(.68f, .15f, .68f, .85f) }
                 "play" -> drawPath(Path().apply { moveTo(w * .25f, h * .1f); lineTo(w * .9f, h * .5f); lineTo(w * .25f, h * .9f); close() }, color)

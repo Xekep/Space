@@ -1,6 +1,9 @@
 package com.xekep.space.ui.space
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -23,7 +26,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.xekep.space.R
 import com.xekep.space.sim.SandboxPresetKind
 import com.xekep.space.storage.GameOptions
@@ -51,10 +53,13 @@ fun SpaceMenu(
     val configuration = LocalConfiguration.current
     val compactPresets = configuration.screenWidthDp < 360 || configuration.fontScale > 1.15f
     var selectedMode by rememberSaveable(game.mode) { mutableStateOf(game.mode) }
+    val initialDifficulty = if (options?.learningOffered == false && game.records.values.none { it > 0 })
+        ArcadeDifficulty.Easy else ArcadeDifficulty.Normal
     var difficulty by rememberSaveable(game.arcade?.difficulty) {
-        mutableStateOf(game.arcade?.difficulty ?: if (options?.learningOffered == false && game.records.values.none { it > 0 }) ArcadeDifficulty.Easy else ArcadeDifficulty.Normal)
+        mutableStateOf(game.arcade?.difficulty ?: initialDifficulty)
     }
-    var preset by rememberSaveable { mutableStateOf(game.sandbox?.preset?.takeUnless { it == SandboxPresetKind.Empty } ?: SandboxPresetKind.SolarSystem) }
+
+    var preset by rememberSaveable(game.sandbox?.preset) { mutableStateOf(game.sandbox?.preset ?: SandboxPresetKind.SolarSystem) }
     var panel by rememberSaveable { mutableStateOf<MenuPanel?>(null) }
     var info by remember { mutableStateOf(false) }
     var welcome by remember { mutableStateOf(false) }
@@ -66,188 +71,186 @@ fun SpaceMenu(
     var confirmation by remember { mutableStateOf<MenuConfirmation?>(null) }
     var naming by remember { mutableStateOf(false) }
     var sceneName by remember { mutableStateOf(game.sandbox?.name.orEmpty()) }
-    val hasSelectedSession = if (selectedMode != AppMode.Sandbox) game.combatRun(selectedMode)?.let { it.lives > 0 } == true else game.sandbox != null
-    val accent = if (selectedMode != AppMode.Sandbox) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
+    val run = game.arcade?.takeIf {
+        selectedMode == AppMode.Arcade && it.lives > 0
+    }
+    val world = game.sandbox?.takeIf { selectedMode == AppMode.Sandbox }
+    val hasSelectedSession = run != null || world != null
+    val newChoice = context.getString(if (selectedMode == AppMode.Sandbox) preset.labelId() else difficulty.labelId())
+    val changedChoice = run?.let { it.difficulty != difficulty }
+        ?: (world != null && world.preset != preset)
+    val resumeDetail = when {
+        world != null -> world.name + " · " + context.getString(R.string.body_count, world.bodies.size)
+        run == null -> ""
+        run.practice -> context.getString(R.string.practice_basic)
+        run.campaignCleared && !run.endless -> context.getString(R.string.arcade_complete)
+        else -> context.getString(run.difficulty.labelId()) + " · " + context.getString(R.string.wave) + " " +
+            run.wave + if (run.endless) "" else "/20"
+    }
+    val accent = when (selectedMode) {
+        AppMode.Arcade -> Color(0xFFFFBD6B)
+        AppMode.Sandbox -> Color(0xFF9CD8FF)
+    }
     val startNew: () -> Unit = {
-        if (selectedMode == AppMode.Strategy) game.startStrategy(difficulty)
-        else if (selectedMode == AppMode.Arcade) game.startArcade(difficulty)
+        if (selectedMode == AppMode.Arcade) game.startArcade(difficulty)
         else {
-            val collisions=game.sandbox?.collisionsEnabled ?: false
-            val mode=game.sandbox?.collisionMode ?: com.xekep.space.sim.SandboxCollisionMode.Merge
-            game.startSandbox(preset,context.getString(preset.labelId()))
-            game.setCollisions(collisions); game.setCollisionMode(mode)
+            val empty = preset == SandboxPresetKind.Empty
+            game.startSandbox(preset,context.getString(preset.labelId()),
+                collisionsEnabled = empty || game.sandbox?.collisionsEnabled == true,
+                collisionMode = if (empty) com.xekep.space.sim.SandboxCollisionMode.Debris
+                    else game.sandbox?.collisionMode ?: com.xekep.space.sim.SandboxCollisionMode.Merge)
         }
     }
     val newSession: () -> Unit = {
-        confirmation=if (selectedMode == AppMode.Strategy)
-            MenuConfirmation(context.getString(R.string.strategy_replay),context.getString(R.string.strategy_replace),startNew)
-        else if (selectedMode == AppMode.Arcade)
+        confirmation=if (selectedMode == AppMode.Arcade)
             MenuConfirmation(context.getString(R.string.new_run_question),context.getString(R.string.new_run_confirmation),startNew)
         else MenuConfirmation(context.getString(R.string.new_universe_question),context.getString(R.string.new_universe_confirmation),startNew)
     }
     val practice: () -> Unit = {
         panel=null
-        val action={ game.beginTutorial(selectedMode,context.getString(R.string.empty_space)) }
+        val action={
+            game.beginTutorial(selectedMode,context.getString(R.string.empty_space))
+        }
         if (hasSelectedSession) confirmation=MenuConfirmation(context.getString(R.string.practice_question),
-            context.getString(if (selectedMode == AppMode.Strategy) R.string.strategy_replace else R.string.practice_confirmation),action)
+            context.getString(R.string.practice_confirmation),action)
         else action()
     }
 
     val header: @Composable () -> Unit = {
-                Row(Modifier.fillMaxWidth().padding(top=8.dp),verticalAlignment=Alignment.CenterVertically) {
-                    OrbitGlyph(Modifier.size(32.dp),accent,orbitPhase)
-                    Text("SPACE",Modifier.weight(1f).padding(start=10.dp),style=MaterialTheme.typography.titleMedium,
-                        letterSpacing=3.sp,color=accent)
-                    IconButton(onClick={ panel=MenuPanel.Settings },modifier=Modifier.testTag("open-settings")
-                        .semantics { contentDescription=context.getString(R.string.settings) }) {
-                        SettingsGlyph(Modifier.size(22.dp),MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
+        Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+            LanguageMenuButton(Modifier.widthIn(max=180.dp))
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick={ panel=MenuPanel.Settings },modifier=Modifier.testTag("open-settings")
+                .semantics { contentDescription=context.getString(R.string.settings) }) {
+                SettingsGlyph(Modifier.size(22.dp),Color.White)
+            }
+        }
     }
     val worldsActions: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            TextButton(onClick={ panel=MenuPanel.Worlds },modifier=Modifier.weight(1f).testTag("open-worlds")) { Text(context.getString(R.string.worlds)) }
+            TextButton(onClick={ panel=MenuPanel.Worlds }, enabled=!game.recoveryLoading,
+                contentPadding=PaddingValues(horizontal=4.dp), modifier=Modifier.testTag("open-worlds")) { Text(context.getString(R.string.worlds)) }
+            TextButton(onClick={ experiments=true }, enabled=!game.recoveryLoading,
+                contentPadding=PaddingValues(horizontal=4.dp), modifier=Modifier.weight(1f).testTag("open-experiments")) {
+                Text(context.getString(R.string.experiments),textAlign=TextAlign.Center)
+            }
             InfoButton { info=true }
         }
     }
     val choices: @Composable (Boolean) -> Unit = { wide ->
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    AppMode.entries.forEach { mode ->
-                        ModeTab(mode,selectedMode == mode,accent,Modifier.weight(1f)) { selectedMode=mode }
-                    }
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+            AppMode.entries.forEach { mode ->
+                ModeTab(mode,selectedMode == mode,accent,Modifier.weight(1f).fillMaxHeight()) { selectedMode=mode }
+            }
+        }
+        if (selectedMode != AppMode.Sandbox) {
+            Row(Modifier.fillMaxWidth()) {
+                ArcadeDifficulty.entries.forEach { level ->
+                    MenuChoice(context.getString(level.labelId()), difficulty == level,accent,
+                        Modifier.weight(1f).testTag("difficulty-${level.name}"),rank=level.ordinal+1) { difficulty=level }
                 }
-                if (selectedMode != AppMode.Sandbox) {
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                        ArcadeDifficulty.entries.forEach { level ->
-                            Surface(onClick={ difficulty=level },modifier=Modifier.weight(1f).heightIn(min=48.dp).testTag("difficulty-${level.name}")
-                                .semantics { selected=difficulty == level; role=Role.RadioButton }.retroFrame(if (difficulty == level) accent else MaterialTheme.colorScheme.outline),
-                                shape=spaceShape(8.dp),color=if (difficulty == level) accent.copy(alpha=.14f) else Color.Transparent,
-                                border=androidx.compose.foundation.BorderStroke(1.dp,if (difficulty == level) accent else MaterialTheme.colorScheme.outline)) {
-                                Box(Modifier.padding(horizontal=4.dp,vertical=8.dp),contentAlignment=Alignment.Center) {
-                                    Text(context.getString(level.labelId()),maxLines=1,textAlign=TextAlign.Center,style=MaterialTheme.typography.labelMedium,
-                                        color=if (difficulty == level) accent else MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                        Text(if (selectedMode == AppMode.Strategy) context.getString(R.string.strategy_help) else context.getString(R.string.menu_record,game.recordFor(difficulty).roundToInt()),Modifier.weight(1f),
-                            style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        InfoButton { info=true }
-                    }
-                } else {
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).testTag("preset-row"),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                        listOf(SandboxPresetKind.SolarSystem,SandboxPresetKind.BinaryStars,SandboxPresetKind.ClassicOrbits).forEach { choice ->
-                            val label=when (choice) {
-                                SandboxPresetKind.RandomSystems -> R.string.random_systems_short
-                                SandboxPresetKind.SystemGalaxy -> R.string.system_galaxy_short
-                                SandboxPresetKind.SolarSystem -> R.string.solar
-                                SandboxPresetKind.BinaryStars -> R.string.binary
-                                SandboxPresetKind.ClassicOrbits -> R.string.classic_orbits
-                                SandboxPresetKind.Empty -> R.string.empty
-                            }
-                            val active=preset == choice
-                            Surface(onClick={ preset=choice },modifier=Modifier.weight(1f).fillMaxHeight().heightIn(min=48.dp)
-                                .testTag("preset-${choice.name}").semantics { selected=active; role=Role.RadioButton }.retroFrame(if (active) accent else MaterialTheme.colorScheme.outline),
-                                shape=spaceShape(8.dp),color=if (active) accent.copy(alpha=.14f) else Color(0xFF141E30),
-                                contentColor=if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant) {
-                                Box(Modifier.padding(horizontal=4.dp,vertical=12.dp),contentAlignment=Alignment.Center) {
-                                    Text(context.getString(label),maxLines=2,textAlign=TextAlign.Center,
-                                        style=if (compactPresets) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge)
-                                }
-                            }
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                        listOf(SandboxPresetKind.RandomSystems,SandboxPresetKind.SystemGalaxy).forEach { choice ->
-                            val active=preset == choice
-                            val label=if (choice == SandboxPresetKind.SystemGalaxy) R.string.system_galaxy_short else R.string.random_systems_short
-                            Surface(onClick={ preset=choice },modifier=Modifier.weight(1f).heightIn(min=48.dp)
-                                .testTag("preset-${choice.name}").semantics { selected=active; role=Role.RadioButton }.retroFrame(if (active) accent else MaterialTheme.colorScheme.outline),
-                                shape=spaceShape(8.dp),color=if (active) accent.copy(alpha=.14f) else Color(0xFF141E30),
-                                contentColor=if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant) {
-                                Box(Modifier.padding(horizontal=6.dp,vertical=12.dp),contentAlignment=Alignment.Center) {
-                                    Text(context.getString(label),maxLines=2,textAlign=TextAlign.Center,style=MaterialTheme.typography.labelLarge)
-                                }
-                            }
-                        }
-                    }
-                    if (!wide) worldsActions()
+            }
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                Text(context.getString(R.string.menu_record,game.recordFor(difficulty).roundToInt()), Modifier.weight(1f),
+                    style=MaterialTheme.typography.bodyMedium,color=Color(0xFFBFCDD7))
+                InfoButton { info=true }
+            }
+        } else {
+            val presets = listOf(SandboxPresetKind.SolarSystem to R.string.solar,
+                SandboxPresetKind.BinaryStars to R.string.binary, SandboxPresetKind.ClassicOrbits to R.string.classic_orbits,
+                SandboxPresetKind.Empty to R.string.empty_space, SandboxPresetKind.RandomSystems to R.string.random_systems_short, SandboxPresetKind.SystemGalaxy to R.string.system_galaxy_short)
+            for ((index, group) in presets.chunked(3).withIndex()) {
+                Row(Modifier.fillMaxWidth().then(if (index == 0) Modifier.testTag("preset-row") else Modifier)) {
+                    for ((choice,label) in group) MenuChoice(context.getString(label),preset == choice,accent,
+                        Modifier.weight(1f).testTag("preset-${choice.name}"),compactPresets) { preset=choice }
                 }
+            }
+            if (!wide) worldsActions()
+        }
     }
+    val launchShape = if (LocalRetroUi.current) PixelPanelShape else CutCornerShape(topEnd=14.dp,bottomStart=14.dp)
     val actions: @Composable (Boolean) -> Unit = { wide ->
-                if (wide && selectedMode == AppMode.Sandbox) worldsActions()
-                if (notice != null) Text(notice,Modifier.fillMaxWidth(),textAlign=TextAlign.Center,
-                    style=MaterialTheme.typography.bodySmall,color=accent)
-                Button(onClick={
-                    if (hasSelectedSession) game.enterMode(selectedMode)
-                    else if (selectedMode != AppMode.Strategy && options != null && !options.learningOffered && game.records.values.none { it > 0 } && saveSummaries.none { it != null }) welcome=true
-                    else startNew()
-                },enabled=!game.recoveryLoading,
-                    modifier=Modifier.fillMaxWidth().heightIn(min=52.dp).testTag("menu-primary").retroFrame(accent),shape=spaceShape(10.dp),
-                    colors=ButtonDefaults.buttonColors(containerColor=accent,contentColor=Color(0xFF041018))) {
-                    Text(context.getString(if (hasSelectedSession) R.string.resume_game else if (selectedMode != AppMode.Sandbox)
-                        R.string.start_game else R.string.create_universe),fontWeight=FontWeight.SemiBold)
-                }
-                if (hasSelectedSession) TextButton(onClick=newSession,modifier=Modifier.fillMaxWidth().testTag("new-session")) {
-                    Text(context.getString(if (selectedMode != AppMode.Sandbox) R.string.new_game else R.string.new_world))
-                }
-                if (selectedMode == AppMode.Arcade) TextButton(onClick={ goals=true },modifier=Modifier.fillMaxWidth().testTag("open-goals")) { Text(context.getString(R.string.arcade_goals)) }
-                if (selectedMode == AppMode.Strategy) TextButton(onClick=practice, enabled=!game.recoveryLoading,
-                    modifier=Modifier.fillMaxWidth().testTag("strategy-training")) { Text(context.getString(R.string.strategy_training)) }
-                LanguageMenuButton(Modifier.fillMaxWidth().padding(bottom=8.dp))
+        if (wide && selectedMode == AppMode.Sandbox) worldsActions()
+        if (notice != null) Text(notice,Modifier.fillMaxWidth(),textAlign=TextAlign.Center,
+            style=MaterialTheme.typography.bodySmall,color=accent)
+        Button(onClick={
+            if (hasSelectedSession) game.enterMode(selectedMode)
+            else if (options != null && !options.learningOffered && game.records.values.none { it > 0 } && saveSummaries.none { it != null }) welcome=true
+            else startNew()
+        },enabled=!game.recoveryLoading,
+            modifier=Modifier.fillMaxWidth().heightIn(min=52.dp).testTag("menu-primary").retroFrame(accent),shape=launchShape,
+            colors=ButtonDefaults.buttonColors(containerColor=if (changedChoice) accent.copy(alpha=.12f) else accent,
+                contentColor=if (changedChoice) accent else Color(0xFF041018))) {
+            Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                Text(context.getString(if (hasSelectedSession) R.string.resume_game else if (selectedMode != AppMode.Sandbox)
+                    R.string.start_game else R.string.create_universe),fontWeight=FontWeight.Bold,style=MaterialTheme.typography.titleMedium)
+                if (hasSelectedSession) Text(resumeDetail, Modifier.testTag("resume-detail"),
+                    style=MaterialTheme.typography.labelSmall, maxLines=1, overflow=TextOverflow.Ellipsis)
+            }
+        }
+        if (hasSelectedSession) TextButton(onClick=newSession,enabled=!game.recoveryLoading,
+            modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("new-session"), shape=launchShape,
+            colors=ButtonDefaults.textButtonColors(containerColor=if (changedChoice) accent else Color.Transparent,
+                contentColor=if (changedChoice) Color(0xFF041018) else accent)) {
+            val action = when (selectedMode) {
+                AppMode.Arcade -> R.string.new_game
+                AppMode.Sandbox -> R.string.new_world
+            }
+            Text(context.getString(action) + " · " + newChoice, textAlign=TextAlign.Center)
+        }
+        if (selectedMode == AppMode.Arcade) TextButton(onClick={ goals=true },modifier=Modifier.fillMaxWidth().testTag("open-goals")) { Text(context.getString(R.string.arcade_goals) + " · " + game.completedGoals.size + "/" + ArcadeGoal.entries.size) }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().background(if (orbitPhase != null) Color(0x2802040B) else Color(0xEA02040B)).safeDrawingPadding().padding(16.dp),contentAlignment=Alignment.Center) {
-        val wide=maxHeight < 380.dp && maxWidth >= 400.dp
-        Surface(Modifier.widthIn(max=if (wide) 680.dp else 420.dp).fillMaxWidth().retroFrame(),shape=spaceShape(16.dp),color=Color(0xF20B1425)) {
-            if (wide) Row(Modifier.padding(horizontal=20.dp).verticalScroll(rememberScrollState()).testTag("menu-content"),
+    if (panel == MenuPanel.Settings) {
+        SettingsScreen(options, game.recoveryLoading, onClose={ panel=null }, onPractice=practice,
+            onFlight={
+                panel=null
+                val action={ game.beginFlightPractice(options?.flightControl == com.xekep.space.input.FlightControlMode.Joystick,
+                    context.getString(R.string.practice_flight)) }
+                if (game.sandbox != null) confirmation=MenuConfirmation(context.getString(R.string.practice_question),
+                    context.getString(R.string.practice_confirmation),action) else action()
+            },
+            onRoles={ roles=true }, onPrivacy={ privacy=true },
+            onSupport={ uriHandler.openUri("https://github.com/Xekep/Space/issues") })
+    } else BoxWithConstraints(Modifier.fillMaxSize().background(if (orbitPhase == null) Color(0xFF060910) else Color.Transparent)
+        .safeDrawingPadding().padding(horizontal=22.dp,vertical=8.dp), contentAlignment=Alignment.Center) {
+        val wide = maxWidth > maxHeight * 1.3f && maxWidth >= 520.dp
+        val height = maxHeight
+        val spacing = if (height < 620.dp) 2.dp else 8.dp
+        if (wide) {
+            Row(Modifier.widthIn(max=920.dp).fillMaxWidth().verticalScroll(rememberScrollState()).testTag("menu-content"),
                 horizontalArrangement=Arrangement.spacedBy(24.dp),verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1.3f).padding(bottom=12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) { header(); choices(true) }
-                Column(Modifier.weight(1f).padding(top=12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) { actions(true) }
-            } else Column(Modifier.padding(horizontal=20.dp).verticalScroll(rememberScrollState()).testTag("menu-content"),
-                verticalArrangement=Arrangement.spacedBy(12.dp)) { header(); choices(false); actions(false) }
+                Column(Modifier.weight(1f).heightIn(min=height),verticalArrangement=Arrangement.SpaceBetween) {
+                    header()
+                    Box(Modifier.padding(bottom=16.dp)) { SpaceWordmark() }
+                }
+                Column(Modifier.weight(1.2f),verticalArrangement=Arrangement.spacedBy(2.dp)) { choices(true); actions(true) }
+            }
+        } else {
+            Column(Modifier.widthIn(max=440.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+                .heightIn(min=height).testTag("menu-content"),verticalArrangement=Arrangement.SpaceBetween) {
+                header()
+                Column(Modifier.fillMaxWidth().padding(bottom=minOf(36.dp,height*.04f)),
+                    verticalArrangement=Arrangement.spacedBy(spacing)) {
+                    Box(Modifier.padding(top=12.dp,bottom=minOf(28.dp,height*.03f))) { SpaceWordmark() }
+                    choices(false)
+                    actions(false)
+                }
+            }
         }
     }
 
-    panel?.let { openPanel ->
+    if (panel == MenuPanel.Worlds) {
         ModalBottomSheet(onDismissRequest={ panel=null },sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),
             containerColor=Color(0xFF0B1425),contentColor=MaterialTheme.colorScheme.onSurface,shape=spaceShape(topStart=16.dp,topEnd=16.dp)) {
             Column(Modifier.widthIn(max=520.dp).fillMaxWidth().align(Alignment.CenterHorizontally).padding(horizontal=20.dp)) {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                    Text(context.getString(if (openPanel == MenuPanel.Settings) R.string.settings else R.string.worlds),
+                    Text(context.getString(R.string.worlds),
                         Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
                     TextButton(onClick={ panel=null },modifier=Modifier.testTag("close-menu-panel")) { Text(context.getString(R.string.close)) }
                 }
                 Column(Modifier.weight(1f,fill=false).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom=24.dp)
-                    .testTag(if (openPanel == MenuPanel.Settings) "settings-panel" else "worlds-panel"),
+                    .testTag("worlds-panel"),
                     verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                if (openPanel == MenuPanel.Settings) {
-                    options?.let { settings ->
-                        FlightControlSettings(settings)
-                        GraphicsQualitySetting(settings)
-                        OptionSwitch(context.getString(R.string.music),settings.music,"ambient-music-switch") { settings.music=it; settings.save() }
-                        OptionSwitch(context.getString(R.string.sound),settings.sound,"sound-switch") { settings.sound=it; settings.save() }
-                        OptionSwitch(context.getString(R.string.vibration),settings.vibration,"vibration-switch") { settings.vibration=it; settings.save() }
-                        OptionSwitch(context.getString(R.string.retro_console),settings.retroConsole,"retro-console-switch") {
-                            settings.retroConsole=it; settings.save()
-                        }
-                        OptionSwitch(context.getString(R.string.reduced_flashes),settings.reducedFlashes,"reduced-flashes-switch") { settings.reducedFlashes=it; settings.save() }
-                        OptionSwitch(context.getString(R.string.large_vehicle_icons),settings.largeVehicleIcons,"large-vehicle-icons",
-                            context.getString(R.string.large_vehicle_icons_description)) { settings.largeVehicleIcons=it; settings.save() }
-                    }
-                    HorizontalDivider(color=Color.White.copy(alpha=.08f))
-                    TextButton(onClick=practice,enabled=!game.recoveryLoading,modifier=Modifier.fillMaxWidth().testTag("practice-controls")) {
-                        Text(context.getString(R.string.how_to_play))
-                    }
-                    TextButton(onClick={
-                        panel=null
-                        val action={ game.beginFlightPractice(options?.flightControl == com.xekep.space.input.FlightControlMode.Joystick,context.getString(R.string.practice_flight)) }
-                        if (game.sandbox != null) confirmation=MenuConfirmation(context.getString(R.string.practice_question),context.getString(R.string.practice_confirmation),action) else action()
-                    },enabled=!game.recoveryLoading,modifier=Modifier.fillMaxWidth().testTag("flight-practice")) { Text(context.getString(R.string.practice_flight)) }
-                    TextButton(onClick={ roles=true },modifier=Modifier.fillMaxWidth()) { Text(context.getString(R.string.fleet_roles)) }
-                    TextButton(onClick={ privacy=true },modifier=Modifier.fillMaxWidth().testTag("open-privacy")) { Text(context.getString(R.string.privacy_policy)) }
-                    TextButton(onClick={ uriHandler.openUri("https://github.com/Xekep/Space/issues") },modifier=Modifier.fillMaxWidth()) { Text(context.getString(R.string.support)) }
-                } else {
                     game.sandbox?.let { scene ->
                         Text(scene.name + if (game.dirty) context.getString(R.string.unsaved_changes) else "",
                             style=MaterialTheme.typography.titleSmall)
@@ -256,7 +259,6 @@ fun SpaceMenu(
                             TextButton(onClick={ panel=null; onExport() },modifier=Modifier.testTag("export-world")) { Text(context.getString(R.string.export_scene)) }
                         }
                     }
-                    TextButton(onClick={ experiments=true },modifier=Modifier.fillMaxWidth().testTag("open-experiments")) { Text(context.getString(R.string.experiments)) }
                     TextButton(onClick={
                         if (game.sandbox == null) { panel=null; onImport() }
                         else confirmation=MenuConfirmation(context.getString(R.string.import_question),context.getString(R.string.import_confirmation)) { panel=null; onImport() }
@@ -274,11 +276,10 @@ fun SpaceMenu(
                     }
                 }
             }
-            }
         }
     }
     if (welcome) AlertDialog(onDismissRequest={ welcome=false },modifier=Modifier.testTag("welcome-practice"),
-        title={ Text(context.getString(R.string.welcome_practice)) },text={ Text(context.getString(R.string.welcome_practice_help)) },
+        title={ Text(context.getString(R.string.welcome_practice)) },text={ Text(context.getString(if (selectedMode == AppMode.Sandbox) R.string.welcome_sandbox_help else R.string.welcome_practice_help)) },
         confirmButton={ TextButton(onClick={ options?.let { it.learningOffered=true; it.save() }; welcome=false; game.beginTutorial(selectedMode,context.getString(R.string.empty_space)) },modifier=Modifier.testTag("welcome-learn")) { Text(context.getString(R.string.practice_basic)) } },
         dismissButton={ TextButton(onClick={ options?.let { it.learningOffered=true; it.save() }; welcome=false; startNew() },modifier=Modifier.testTag("welcome-skip")) { Text(context.getString(R.string.skip)) } })
     if (goals) ArcadeGoalsDialog(game) { goals=false }
@@ -286,17 +287,16 @@ fun SpaceMenu(
     if (privacy) PrivacyDialog { privacy=false }
     if (experiments) ExperimentDialog(onDismiss={ experiments=false },onStart={ kind ->
         val action={ panel=null; experiments=false; game.beginExperiment(kind,context.getString(kind.title)) }
-        if (hasSelectedSession) confirmation=MenuConfirmation(context.getString(R.string.new_universe_question),context.getString(R.string.new_universe_confirmation),action) else action()
+        if (game.sandbox != null) confirmation=MenuConfirmation(context.getString(R.string.new_universe_question),context.getString(R.string.new_universe_confirmation),action) else action()
     })
     if (info) AlertDialog(onDismissRequest={ info=false },
         title={ Text(context.getString(if (selectedMode != AppMode.Sandbox) difficulty.labelId() else preset.labelId())) },
-        text={ Text(when (selectedMode) {
-            AppMode.Strategy -> context.getString(R.string.strategy_difficulty, difficulty.lives,
-                EnemyBaseRole.Silo.maxHull(difficulty), EnemyBaseRole.Citadel.maxHull(difficulty),
-                EnemyBaseRole.Silo.reinforcementSeconds(difficulty), EnemyBaseRole.Citadel.reinforcementSeconds(difficulty))
-            AppMode.Arcade -> context.getString(R.string.difficulty_details,difficulty.lives,difficulty.scoreFactor.toString())
-            AppMode.Sandbox -> context.getString(preset.descriptionId())
-        }) },confirmButton={ TextButton(onClick={ info=false }) { Text(context.getString(R.string.close)) } })
+        text={ Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+            if (selectedMode == AppMode.Arcade) {
+                Text(context.getString(R.string.difficulty_details,difficulty.lives,difficulty.scoreFactor.toString()))
+                Text(context.getString(R.string.clean_wave_rule))
+            } else Text(context.getString(preset.descriptionId()))
+        } },confirmButton={ TextButton(onClick={ info=false }) { Text(context.getString(R.string.close)) } })
     confirmation?.let { pending ->
         AlertDialog(onDismissRequest={ confirmation=null },title={ Text(pending.title) },text={ Text(pending.message) },
             confirmButton={ TextButton(onClick={ confirmation=null; pending.action() },modifier=Modifier.testTag("confirm-action")) { Text(context.getString(R.string.confirm)) } },
@@ -309,21 +309,13 @@ fun SpaceMenu(
 }
 
 @Composable
-private fun OptionSwitch(label: String,checked: Boolean,tag: String,description: String=label,onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-        Text(label,Modifier.weight(1f).padding(end=12.dp),style=MaterialTheme.typography.bodyMedium)
-        SpaceSwitch(checked,onChange,Modifier.testTag(tag).semantics { contentDescription=description })
-    }
-}
-
-@Composable
 private fun ModeTab(mode: AppMode,active: Boolean,accent: Color,modifier: Modifier,onClick: () -> Unit) {
     val context=LocalContext.current
     Surface(onClick=onClick,modifier=modifier.testTag("mode-${mode.name}").semantics { selected=active; role=Role.Tab },color=Color.Transparent) {
-        Column(horizontalAlignment=Alignment.CenterHorizontally) {
+        Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Bottom) {
             Box(Modifier.fillMaxWidth().heightIn(min=48.dp).padding(horizontal=4.dp),contentAlignment=Alignment.Center) {
                 Text(context.getString(mode.labelId()),style=if (LocalDensity.current.fontScale > 1.2f) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleSmall,
-                    color=if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant)
+                    fontWeight=if (active) FontWeight.Bold else FontWeight.Normal,color=if (active) accent else Color(0xFFE3EBF5))
             }
             HorizontalDivider(thickness=2.dp,color=if (active) accent else Color.White.copy(alpha=.06f))
         }
@@ -339,12 +331,45 @@ private fun InfoButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun OrbitGlyph(modifier: Modifier,color: Color,phase: State<Float>?) {
-    PixelCanvas(modifier) {
-        val angle=phase?.value ?: .4f
-        drawOval(color.copy(alpha=.4f),Offset(size.width*.06f,size.height*.28f),Size(size.width*.88f,size.height*.44f),style=Stroke(1.dp.toPx()))
-        drawCircle(color,size.minDimension*.12f)
-        drawCircle(color.copy(alpha=.8f),size.minDimension*.06f,Offset(center.x+cos(angle)*size.width*.44f,center.y+sin(angle)*size.height*.22f))
+private fun MenuChoice(label: String, active: Boolean, accent: Color, modifier: Modifier, compact: Boolean = false, rank: Int = 0, onClick: () -> Unit) {
+    Surface(onClick=onClick, modifier=modifier.heightIn(min=48.dp).semantics { selected=active; role=Role.RadioButton },
+        color=Color.Transparent, contentColor=if (active) accent else Color(0xFFA9BAC9)) {
+        Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+            Text(label,textAlign=TextAlign.Center,style=if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge)
+            if (rank == 0) {
+                Spacer(Modifier.padding(top=4.dp).size(width=18.dp,height=2.dp).background(if (active) accent else Color.Transparent))
+            } else PixelCanvas(Modifier.padding(top=4.dp).size(width=24.dp,height=6.dp)) {
+                val dx = size.width / 3
+                for (i in 0..2) {
+                    val x = (i + .3f) * dx
+                    val color = if (i >= rank) Color(0xFF2F3943) else if (active) accent else Color(0xFF83929F)
+                    drawLine(color,Offset(x,size.height),Offset(x+dx*.4f,0f),3.dp.toPx())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SpaceWordmark() {
+    PixelCanvas(Modifier.fillMaxWidth().aspectRatio(6.5f).semantics { contentDescription="Space" }) {
+        // Five cut strokes on a 130 x 20 grid.
+        scale(size.width/130f,size.height/20f,Offset.Zero) {
+            fun stroke(vararg xy: Float) {
+                val path = Path().apply {
+                    moveTo(xy[0],xy[1])
+                    for (i in 2 until xy.size step 2) lineTo(xy[i],xy[i+1])
+                }
+                drawPath(path, Color(0xFFF3F5F0), style=Stroke(3.6f,join=StrokeJoin.Bevel))
+            }
+            stroke(22f,2f, 5f,2f, 2f,5f, 2f,8f, 4f,10f, 19f,10f, 21f,12f, 21f,15f, 18f,18f, 1f,18f)
+            stroke(30f,20f, 30f,2f, 47f,2f, 50f,5f, 50f,9f, 47f,12f, 35f,12f)
+            stroke(56f,19f, 66f,2f, 68f,2f, 78f,19f)
+            drawPath(Path().apply { moveTo(63f,18f); lineTo(67f,11f); lineTo(71f,18f); close() },Color(0xFFFFB064))
+            stroke(104f,2f, 88f,2f, 85f,5f, 85f,15f, 88f,18f, 104f,18f)
+            stroke(130f,2f, 112f,2f, 112f,18f, 130f,18f)
+            stroke(117f,10f, 129f,10f)
+        }
     }
 }
 

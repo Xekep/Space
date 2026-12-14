@@ -113,11 +113,10 @@ class SessionRecoveryTest {
         assertFalse(storage.readFailed)
     }
 
-    @Test fun invalidActiveSceneLeavesOtherModesAndTrainingRecoverable() {
+    @Test fun invalidActiveSceneLeavesArcadeRecoverable() {
         val game = SpaceGameState().apply {
             resize(IntSize(1080,2340))
             startArcade()
-            beginTutorial(AppMode.Strategy)
             startSandbox(SandboxPresetKind.BinaryStars)
         }
         val saved = game.recoverySnapshot(0)!!
@@ -128,8 +127,6 @@ class SessionRecoveryTest {
         assertEquals(AppMode.Arcade,restored.mode)
         assertNull(restored.sandbox)
         assertEquals(saved.arcade,restored.arcade)
-        assertEquals(saved.strategy,restored.strategy)
-        assertEquals(StrategyTraining.Factory,restored.strategy!!.strategy!!.training)
     }
     @Test fun restoredRandomKeepsFutureWaveChoicesAndEndlessAcknowledgement() {
         val saved=snapshot().copy(arcade=snapshot().arcade!!.copy(elapsed=560.0,endless=true,upgradeOffer=null))
@@ -138,52 +135,48 @@ class SessionRecoveryTest {
         assertFalse(game.arcadeCompletionPending);assertTrue(game.arcade!!.endless)
         assertEquals(random.state,game.recoverySnapshot(0)!!.randomState)
     }
-    @Test fun oldStrategyBasesLoadWithoutChangingProductionOrPosition() {
-        val game = SpaceGameState().apply { resize(IntSize(1080,2340)); startStrategy(ArcadeDifficulty.Hard) }
+    @Test fun arcadeAndExperimentSurviveTheSameSave() {
+        val game = SpaceGameState().apply {
+            resize(IntSize(900,1400))
+            beginExperiment(ExperimentKind.Capture,"Lab")
+            startArcade()
+        }
         val saved = game.recoverySnapshot(0)!!
-        val run = saved.strategy!!
-        val battle = run.strategy!!
-        val bases = battle.bases.map { it.copy(role=null,remaining=0.0,launches=1) }
-        val legacy = run.copy(
-            bodies=run.bodies.map { body ->
-                if (bases.any { it.id == body.id }) body.copy(mass=5600.0) else body
-            },
-            strategy=battle.copy(bases=bases))
-        storage.save(saved.copy(strategy=legacy))
-        val recovered = storage.load()!!.strategy!!
-        assertEquals(bases,recovered.strategy!!.bases)
-        assertEquals(listOf(5600.0,5600.0,5600.0),recovered.bodies.filter { body -> bases.any { it.id == body.id } }.map { it.mass })
-        val next = advanceStrategy(recovered,.02,kotlin.random.Random(17)).strategy!!
-        assertEquals(listOf(BodyKind.Ship,BodyKind.Ship,BodyKind.Ship),next.enemies.values.map { it.kind })
-        assertTrue(next.bases.all { it.remaining == 8.0 })
+        val restored = storage.decode(storage.encode(saved))
+        assertEquals(saved.arcade,restored.arcade)
+        assertEquals(saved.sandbox!!.experiment,restored.sandbox!!.experiment)
     }
 
-    @Test fun strategyOrdersStationsEnemyShotsAndRandomEventsSurviveRecovery() {
-        val game=SpaceGameState().apply { resize(IntSize(1080,2340));startArcade();startStrategy() }
-        var run=game.arcade!!
-        run=run.copy(strategy=run.strategy!!.copy(stations=run.strategy!!.stations.map { it.copy(remaining=0.0) },bases=run.strategy!!.bases.map { it.copy(remaining=0.0) }))
-        run=advanceStrategy(run,.02,kotlin.random.Random(17))
-        val ship=run.bodies.first { it.isVehicle }
-        run=issueFleetOrder(run,setOf(ship.id),FleetCommand.Guard,Vec2(700.0,800.0),run.strategy!!.stations.first().id)
-        run=run.copy(sideEvent=ArcadeSideEvent(SideEventKind.Rescue,Vec2(1000.0,700.0),remaining=31.0),nextEventWave=9,
-            combat=run.combat.copy(projectiles=run.combat.projectiles+SpaceProjectile(Vec2(1200.0,700.0),Vec2(-300.0,0.0),run.strategy!!.enemies.keys.first(),hostile=true)))
-        run=run.copy(bodies=run.bodies.map { it.copy(trail=listOf(it.position)) })
-        val saved=game.recoverySnapshot(100)!!.copy(strategy=run)
-        storage.save(saved);val restored=storage.load()!!;assertEquals(saved,restored)
-        val next=SpaceGameState();next.restoreRecovery(restored);assertTrue(next.tacticalMode);assertFalse(next.motionSteeringEnabled)
-        assertEquals(run,next.arcade);assertTrue(SimulationEngine.newBodyId()>run.strategy!!.stations.maxOf { it.id })
-        next.enterMode(AppMode.Arcade);assertEquals(saved.arcade,next.arcade)
+    @Test fun damageFlagAndTheFullFourChoiceOfferSurviveRecovery() {
+        val saved=snapshot()
+        val choices=listOf(ArcadeUpgrade.Fleet,ArcadeUpgrade.Engines,ArcadeUpgrade.Guns,ArcadeUpgrade.Reactor)
+        for (damaged in listOf(true,false)) {
+            val run=saved.arcade!!.copy(waveDamaged=damaged,upgradeOffer=if (damaged) null else ArcadeUpgradeOffer(3,choices))
+            assertEquals(run,storage.decode(storage.encode(saved.copy(arcade=run))).arcade)
+        }
     }
-
-    @Test fun restoringAnotherModeReservesDeadStrategyShotOwnersAndStations() {
-        val game=SpaceGameState().apply { resize(IntSize(1080,2340));startStrategy();startArcade() }
-        val saved=game.recoverySnapshot(0)!!;val run=saved.strategy!!
-        val owner=SimulationEngine.newBodyId()+1000
-        val shot=SpaceProjectile(Vec2(2000.0,2000.0),Vec2(-100.0,0.0),owner,hostile=true)
-        val archive=saved.copy(strategy=run.copy(combat=ArcadeCombat(listOf(shot))))
-        val restored=storage.decode(storage.encode(archive));val next=SpaceGameState();next.restoreRecovery(restored)
-        assertEquals(AppMode.Arcade,next.mode);assertTrue(SimulationEngine.newBodyId()>owner)
-        next.enterMode(AppMode.Strategy);assertEquals(owner,next.arcade!!.combat.projectiles.first().ownerId)
+    @Test fun formerStrategySessionRestoresOnlyAvailableModes() {
+        val game = SpaceGameState().apply {
+            resize(IntSize(900,1400))
+            startSandbox(SandboxPresetKind.BinaryStars, "Home")
+            startArcade(ArcadeDifficulty.Hard)
+        }
+        val both = game.recoverySnapshot(10)!!
+        for (saved in listOf(both, both.copy(arcade=null), both.copy(sandbox=null), both.copy(arcade=null,sandbox=null))) {
+            val envelope = JSONObject(storage.encode(saved))
+            val payload = JSONObject(envelope.getString("payload")).put("mode","Strategy")
+                .put("strategyRun",JSONObject().put("strategyBattle",JSONObject())).toString()
+            val hash = java.security.MessageDigest.getInstance("SHA-256").digest(payload.toByteArray())
+                .joinToString("") { "%02x".format(it) }
+            val migrated = storage.decode(envelope.put("payload",payload).put("sha256",hash).toString())
+            val restored = SpaceGameState().apply { restoreRecovery(migrated) }
+            assertTrue(restored.menuOpen)
+            assertEquals(saved.arcade, restored.arcade)
+            assertEquals(saved.sandbox?.name, restored.sandbox?.name)
+            assertEquals(saved.arcade != null || saved.sandbox != null, restored.hasSession)
+            assertEquals(if (saved.arcade == null && saved.sandbox != null) AppMode.Sandbox else AppMode.Arcade, restored.mode)
+            assertFalse(storage.readFailed)
+            restored.recoverySnapshot(11)?.let { assertFalse(storage.encode(it).contains("strategyRun")) }
+        }
     }
-
 }
