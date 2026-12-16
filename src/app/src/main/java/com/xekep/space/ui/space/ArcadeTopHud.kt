@@ -36,9 +36,8 @@ fun ArcadeTopHud(game: SpaceGameState, compactPilot: Boolean = false) {
     val session=game.arcade ?: return
     val menu=stringResource(R.string.menu)
     val core=stringResource(R.string.find_core)
-    val accent=MaterialTheme.colorScheme.secondary
-    Surface(Modifier.retroFrame().fillMaxWidth().testTag("arcade-top-hud").blockWorldTouches(),shape=spaceShape(20.dp),
-        color=MaterialTheme.colorScheme.surface.copy(alpha=.88f)) {
+    val accent=ArcadeAmber
+    Surface(Modifier.retroFrame(accent).fillMaxWidth().testTag("arcade-top-hud").blockWorldTouches(),shape=panelCut(),color=HudInk) {
         BoxWithConstraints {
         val tight=maxWidth < 360.dp || (maxWidth < 460.dp && LocalDensity.current.fontScale > 1.2f)
         val locale=LocalConfiguration.current.locales[0]
@@ -79,8 +78,8 @@ fun ArcadeTopHud(game: SpaceGameState, compactPilot: Boolean = false) {
                     Column(Modifier.weight(1f).padding(horizontal=2.dp).semantics(mergeDescendants=true) { contentDescription=name; stateDescription=full },horizontalAlignment=Alignment.CenterHorizontally) {
                     Text(name,style=MaterialTheme.typography.labelSmall,maxLines=1,overflow=TextOverflow.Ellipsis,
                         color=MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(value,style=MaterialTheme.typography.labelLarge,maxLines=1,overflow=TextOverflow.Ellipsis,
-                        color=MaterialTheme.colorScheme.onSurface)
+                    Text(if (label == R.string.wave && !tight) full else value,style=MaterialTheme.typography.titleSmall,maxLines=1,overflow=TextOverflow.Ellipsis,
+                        color=if (label == R.string.hull && session.lives == 1) MaterialTheme.colorScheme.error else accent)
                     }
                 }
             }

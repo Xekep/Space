@@ -160,6 +160,7 @@
 
     <string name="shake_unavailable">На этом устройстве нет подходящего датчика движения.</string>
 
+    <string name="launch_object">Объект для запуска</string>
     <string name="cycle_spawn">↻ %1$s</string>
 
 
@@ -365,4 +366,21 @@
     <string name="material_iron">"Железо"</string>
     <string name="material_gas">"Газ"</string>
     <string name="previous_edit">"До изменения"</string>
+    <string name="wet_goal">"Зелёная зона подходит для жизни"</string>
+    <string name="ice_help">"Добавь ледяную планету через «+ Орбита»"</string>
+    <string name="ice_cap">"Лёд"</string>
+    <string name="ocean">"Океан"</string>
+    <string name="steam">"Пар"</string>
+    <string name="biosphere">"Жизнь"</string>
+    <string name="growth">"Жизнь · %1$d%%"</string>
+    <string name="inspect">"Наблюдать"</string>
+    <string name="ice_target">"%1$d °C · %2$s"</string>
+    <string name="too_hot">"Отодвинь от звезды"</string>
+    <string name="too_cold">"Приблизь к звезде"</string>
+    <string name="life_possible">"Возможна жизнь"</string>
+    <string name="fleet_colour">"Цвета флота"</string>
+    <string name="factory_colour">"Стандарт"</string>
+    <string name="apply_colour">"Выбрать цвет"</string>
+    <string name="using_colour">"Выбрано"</string>
+    <string name="tidal_risk">"Приливные силы могут разорвать планету"</string>
 </resources>

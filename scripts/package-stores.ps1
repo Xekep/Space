@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory=$true)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$VersionName,
     [Parameter(Mandatory=$true)][ValidateRange(1,2100000000)][int]$VersionCode,
     [Parameter(Mandatory=$true)][ValidatePattern('^[0-9a-fA-F:]{64,95}$')][string]$AppSigningCertificateSha256,
-    [string]$BuildTools = "$env:ANDROID_HOME\build-tools\35.0.1"
+    [string]$BuildTools = "$env:ANDROID_HOME\build-tools\35.0.0"
 )
 $ErrorActionPreference='Stop'
 $projectRoot=Split-Path $PSScriptRoot -Parent
@@ -12,6 +12,10 @@ foreach ($key in @('SPACE_KEYSTORE_PATH','SPACE_KEYSTORE_PASSWORD','SPACE_KEY_AL
 if (!(Test-Path -LiteralPath $env:SPACE_KEYSTORE_PATH -PathType Leaf)) { throw 'Signing keystore is missing' }
 Push-Location $projectRoot
 try {
+    & python scripts/check-localizations.py
+    if ($LASTEXITCODE -ne 0) { throw 'Localization check failed' }
+    & python scripts/check-store-listing.py
+    if ($LASTEXITCODE -ne 0) { throw 'Listing check failed' }
     & .\gradlew.bat :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease :app:bundleRelease "-PversionName=$VersionName" "-PversionCode=$VersionCode" --no-parallel --max-workers=2
     if ($LASTEXITCODE -ne 0) { throw 'Release checks failed' }
     $packageDir=Join-Path $projectRoot "dist\stores\$VersionName-$VersionCode"

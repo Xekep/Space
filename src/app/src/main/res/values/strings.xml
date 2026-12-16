@@ -160,6 +160,7 @@
 
     <string name="shake_unavailable">This device has no supported motion sensor.</string>
 
+    <string name="launch_object">Launch object</string>
     <string name="cycle_spawn">↻ %1$s</string>
 
 
@@ -365,4 +366,21 @@
     <string name="material_iron">"Iron"</string>
     <string name="material_gas">"Gas"</string>
     <string name="previous_edit">"Before the edit"</string>
+    <string name="wet_goal">"Green band · suitable for life"</string>
+    <string name="ice_help">"Add an icy planet with + Orbit"</string>
+    <string name="ice_cap">"Frozen"</string>
+    <string name="ocean">"Ocean"</string>
+    <string name="steam">"Steam"</string>
+    <string name="biosphere">"Life"</string>
+    <string name="growth">"Life · %1$d%%"</string>
+    <string name="inspect">"Observe"</string>
+    <string name="ice_target">"%1$d °C · %2$s"</string>
+    <string name="too_hot">"Move farther out"</string>
+    <string name="too_cold">"Move closer"</string>
+    <string name="life_possible">"Life possible"</string>
+    <string name="fleet_colour">"Fleet colours"</string>
+    <string name="factory_colour">"Original"</string>
+    <string name="apply_colour">"Use colour"</string>
+    <string name="using_colour">"Equipped"</string>
+    <string name="tidal_risk">"Tidal forces may tear the planet apart"</string>
 </resources>

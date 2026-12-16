@@ -90,6 +90,7 @@ data class CelestialBody(
     val roll: Double = 0.0, // Radians; positive banks to the craft's right.
     val explorationRegion: Long? = null,
     val material: PlanetMaterial? = null,
+    val water: WaterClimate? = null,
     val stellarAge: Double? = null, // Null keeps existing systems stable until evolution is requested.
 
 )
@@ -441,7 +442,8 @@ object SimulationEngine {
             manualDepthScale = manualDepthScale,
             reservedBodies = reservedBodies,
         )
-        return evolveStars(result,dt,reservedBodies)
+        val evolved=evolveStars(result,dt,reservedBodies)
+        return advanceClimate(disruptPlanets(evolved,reservedBodies), dt)
     }
 
     /** Bound RK4 steps by local gravitational timescales and relative travel, keeping the

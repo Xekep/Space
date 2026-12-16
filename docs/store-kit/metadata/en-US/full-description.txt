@@ -1,4 +1,6 @@
-Build a world, watch its orbits, then take the controls. Space combines a gravity sandbox with an arcade defence game.
+Put a frozen world into orbit. Too far from its star and it stays frozen. Too close and its ocean boils away. Find the right distance and watch life take hold.
+
+Choose a planet’s mass, radius and composition. Map its gravity, bring a black hole close or set off a supernova. Rewind recent events and try a different outcome. Complete arcade challenges to unlock new ship colours.
 
 In the sandbox, create stars, planets, black holes, rockets and ships. Explore the Solar System, two-star worlds and generated galaxies, or run a small collision experiment. Add satellites, draw flight routes and save or export your own worlds. Large galaxies are demanding: an economy graphics option helps you choose the detail level for your device.
 

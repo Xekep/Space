@@ -119,7 +119,7 @@ internal fun debrisCollisions(bodies: List<CelestialBody>,previous: List<Celesti
             else -> dominant.kind
         }
         result[i]=dominant.copy(mass=mass-loss,position=position,velocity=velocity,radius=remnantRadius,
-            kind=kind,solar=null,physicalScale=a.physicalScale || b.physicalScale,
+            kind=kind,solar=null,water=dominant.water.takeUnless { disruption || kind!=BodyKind.Ambient },physicalScale=a.physicalScale || b.physicalScale,
             isDebris=(disruption && count>0) || a.isDebris && b.isDebris,trail=listOf(position))
         if (count > 0 || speed > max(4.0,escape*.02))
             events+=CollisionEvent(a.kind,b.kind,position,velocity=velocity,seed=(a.id xor b.id).toInt(),debrisImpact=true)

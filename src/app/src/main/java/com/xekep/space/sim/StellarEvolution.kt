@@ -27,7 +27,7 @@ internal fun burst(body: CelestialBody, slots: Int, stellar: Boolean): StepResul
         radius=(body.radius * (if (stellar) .24 else cbrt(1-fraction))).toFloat().coerceAtLeast(1e-20f),
         kind=if (compact) BodyKind.BlackHole else if (stellar) BodyKind.Star else BodyKind.Ambient,
         color=if (compact) Color(0xFF9164E0) else if (stellar) Color(0xFFD9F3FF) else body.color,
-        isDebris=!stellar, trail=listOf(body.position))
+        water=null, isDebris=!stellar, trail=listOf(body.position))
     val pieces=mutableListOf(remnant)
     if (pairs > 0) {
         val radius = (body.radius*cbrt(fraction/(pairs*2))*(if (stellar) .35 else .8)).toFloat().coerceAtLeast(1e-20f)

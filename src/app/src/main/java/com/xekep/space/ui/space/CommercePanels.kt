@@ -8,6 +8,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import com.xekep.space.R
 import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalContext
@@ -41,6 +43,7 @@ internal fun BattleStats(run: ArcadeSession) {
 internal fun ArcadeCompletionDialog(game: SpaceGameState) {
     val run=game.arcade ?: return
     AlertDialog(onDismissRequest=game::openMenu,modifier=Modifier.testTag("arcade-completion"),
+        shape=panelCut(16.dp),titleContentColor=ArcadeAmber,containerColor=androidx.compose.ui.graphics.Color(0xFF0B1425),
         title={ Text(stringResource(com.xekep.space.R.string.arcade_complete)) },
         text={ Column(Modifier.heightIn(max=300.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             Text(stringResource(if (run.carrier?.defeated == true) com.xekep.space.R.string.carrier_victory else com.xekep.space.R.string.arcade_complete_help))
@@ -53,17 +56,51 @@ internal fun ArcadeCompletionDialog(game: SpaceGameState) {
 }
 
 @Composable
-internal fun ArcadeGoalsDialog(game: SpaceGameState,onDismiss: () -> Unit) {
-    AlertDialog(onDismissRequest=onDismiss,modifier=Modifier.testTag("arcade-goals"),title={ Text(stringResource(com.xekep.space.R.string.arcade_goals)) },
-        text={ Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(16.dp)) {
-            for (goal in ArcadeGoal.entries) Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(goal.label),style=MaterialTheme.typography.titleSmall)
-                Text(stringResource(goal.description),style=MaterialTheme.typography.bodySmall)
-                Text(stringResource(if (goal in game.completedGoals) com.xekep.space.R.string.goal_completed else com.xekep.space.R.string.goal_open),
-                    style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.secondary)
+internal fun ArcadeGoalsDialog(game: SpaceGameState, options: com.xekep.space.storage.GameOptions?, onDismiss: () -> Unit) {
+    val selected=game.completedGoals.firstOrNull { it.name==game.fleetColour }
+    fun equip(goal: ArcadeGoal?) {
+        if (goal!=null && goal !in game.completedGoals) return
+        game.fleetColour=goal?.name
+        options?.let { it.fleetColour=goal?.name; it.save() }
+    }
+    AlertDialog(onDismissRequest=onDismiss,modifier=Modifier.testTag("arcade-goals"),
+        shape=panelCut(16.dp),titleContentColor=ArcadeAmber,containerColor=androidx.compose.ui.graphics.Color(0xFF0B1425),
+        title={ Text(stringResource(R.string.arcade_goals) + " · " + game.completedGoals.size + "/" + ArcadeGoal.entries.size) },
+        text={ Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState())) {
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                Text(stringResource(R.string.fleet_colour),Modifier.weight(1f),style=MaterialTheme.typography.titleSmall)
+                TextButton({ equip(null) },enabled=selected!=null,modifier=Modifier.testTag("paint-default")) {
+                    Text(stringResource(R.string.factory_colour))
+                }
             }
-        } },confirmButton={ TextButton(onClick=onDismiss) { Text(stringResource(com.xekep.space.R.string.close)) } })
+            for (goal in ArcadeGoal.entries) {
+                val earned=goal in game.completedGoals
+                val status=stringResource(if (earned) R.string.goal_completed else R.string.goal_open)
+                HorizontalDivider(color=ArcadeAmber.copy(alpha=.16f))
+                Row(Modifier.fillMaxWidth().padding(top=10.dp),verticalAlignment=Alignment.CenterVertically) {
+                    androidx.compose.foundation.Canvas(Modifier.size(34.dp)) {
+                        drawCircle(goal.paint.copy(alpha=.15f),size.width*.46f)
+                        drawCircle(goal.paint,size.width*.27f)
+                    }
+                    Column(Modifier.weight(1f).padding(start=8.dp)) {
+                        Text(stringResource(goal.label),Modifier.semantics { stateDescription=status },style=MaterialTheme.typography.titleSmall)
+                        Text(stringResource(goal.description),style=MaterialTheme.typography.bodySmall)
+                    }
+                }
+                TextButton({ equip(goal) },enabled=earned && selected!=goal,
+                    modifier=Modifier.align(Alignment.End).testTag("paint-${goal.name}")) {
+                    Text(stringResource(when {
+                        !earned -> R.string.goal_open
+                        selected==goal -> R.string.using_colour
+                        else -> R.string.apply_colour
+                    }),color=if (earned) goal.paint else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        } },confirmButton={ TextButton(onClick=onDismiss,modifier=Modifier.testTag("goals-done")) {
+            Text(stringResource(R.string.close))
+        } })
 }
+
 
 @Composable
 internal fun FleetRolesDialog(onDismiss: () -> Unit) {

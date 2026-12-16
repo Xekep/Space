@@ -1,4 +1,6 @@
-Créez un monde, observez ses orbites et prenez les commandes. Space réunit un bac à sable gravitationnel et un jeu d’arcade de défense.
+Mettez une planète glacée en orbite. Trop loin de son étoile, elle reste gelée. Trop près, son océan s’évapore. Trouvez la bonne distance et regardez la vie apparaître.
+
+Choisissez la masse, le rayon et la composition de la planète. Affichez le champ de gravité, approchez un trou noir ou déclenchez une supernova. Remontez le temps de quelques instants pour changer le cours des événements. Les défis d’arcade débloquent de nouvelles couleurs pour vos vaisseaux.
 
 Créez des étoiles, des planètes, des trous noirs, des fusées et des vaisseaux. Explorez le Système solaire, un monde à deux étoiles et des galaxies générées, ou lancez une petite expérience de collision. Ajoutez des satellites, tracez des itinéraires et sauvegardez ou exportez vos mondes. Les grandes galaxies sollicitent l’appareil ; un mode graphique économique permet de réduire les détails.
 

@@ -142,6 +142,7 @@
     <string name="spawn_rocket_help">"Beschleunigt in Startrichtung bis der Treibstoff leer ist, treibt dann 6 Sekunden und explodiert. Ohne Ziehen startet sie nach oben."</string>
     <string name="shake_universe">"Universum schütteln"</string>
     <string name="shake_unavailable">"Dieses Gerät hat keinen unterstützten Bewegungssensor."</string>
+    <string name="launch_object">Startobjekt</string>
     <string name="cycle_spawn">"↻ %1$s"</string>
     <string name="solar_catalog_details">"Radius: %1$s km · Masse: %2$s kg\nEin Erdjahr ≈ 31 s bei 1x"</string>
     <string name="sun">"Sonne"</string>
@@ -343,4 +344,21 @@
     <string name="material_iron">"Eisen"</string>
     <string name="material_gas">"Gas"</string>
     <string name="previous_edit">"Vor der Änderung"</string>
+    <string name="wet_goal">"Grüne Zone für Leben"</string>
+    <string name="ice_help">"Eisplaneten über + Orbit hinzufügen"</string>
+    <string name="ice_cap">"Gefroren"</string>
+    <string name="ocean">"Ozean"</string>
+    <string name="steam">"Dampf"</string>
+    <string name="biosphere">"Leben"</string>
+    <string name="growth">"Leben · %1$d%%"</string>
+    <string name="inspect">"Beobachten"</string>
+    <string name="ice_target">"%1$d °C · %2$s"</string>
+    <string name="too_hot">"Weiter nach außen"</string>
+    <string name="too_cold">"Näher heran"</string>
+    <string name="life_possible">"Leben möglich"</string>
+    <string name="fleet_colour">"Flottenfarben"</string>
+    <string name="factory_colour">"Standard"</string>
+    <string name="apply_colour">"Farbe wählen"</string>
+    <string name="using_colour">"Aktiv"</string>
+    <string name="tidal_risk">"Gezeitenkräfte können den Planeten zerreißen"</string>
 </resources>

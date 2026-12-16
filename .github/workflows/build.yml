@@ -32,7 +32,10 @@ jobs:
       - name: Check and build
         run: |
           python3 scripts/check-localizations.py
-          bash ./gradlew --no-daemon --stacktrace :app:check :app:assembleDebug :app:assembleRelease
+          python3 scripts/check-store-listing.py
+          bash ./gradlew --no-daemon --stacktrace :app:check :app:assembleDebug :app:assembleRelease :app:bundleRelease
+          python3 scripts/check-store-package.py src/app/build/outputs/apk/release/app-release-unsigned.apk \
+            --build-tools "$ANDROID_HOME/build-tools/35.0.0" --allow-unsigned --report src/app/build/reports/package-check.json
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
         with:

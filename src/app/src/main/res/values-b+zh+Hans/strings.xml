@@ -142,6 +142,7 @@
     <string name="spawn_rocket_help">"沿发射方向加速，燃料耗尽后漂移 6 秒再爆炸。不拖动时向上发射。"</string>
     <string name="shake_universe">"摇晃宇宙"</string>
     <string name="shake_unavailable">"此设备没有支持的运动传感器。"</string>
+    <string name="launch_object">发射物体</string>
     <string name="cycle_spawn">"↻ %1$s"</string>
     <string name="solar_catalog_details">"半径：%1$s 千米 · 质量：%2$s 千克\n1 倍速下，一个地球年约为 31 秒"</string>
     <string name="sun">"太阳"</string>
@@ -343,4 +344,21 @@
     <string name="material_iron">"铁"</string>
     <string name="material_gas">"气体"</string>
     <string name="previous_edit">"修改前"</string>
+    <string name="wet_goal">"绿色区域适合生命"</string>
+    <string name="ice_help">"用「+ 轨道」添加冰行星"</string>
+    <string name="ice_cap">"冰封"</string>
+    <string name="ocean">"海洋"</string>
+    <string name="steam">"水蒸气"</string>
+    <string name="biosphere">"生命"</string>
+    <string name="growth">"生命 · %1$d%%"</string>
+    <string name="inspect">"观察"</string>
+    <string name="ice_target">"%1$d °C · %2$s"</string>
+    <string name="too_hot">"远离恒星"</string>
+    <string name="too_cold">"靠近恒星"</string>
+    <string name="life_possible">"适合生命"</string>
+    <string name="fleet_colour">"舰队涂装"</string>
+    <string name="factory_colour">"默认"</string>
+    <string name="apply_colour">"使用涂装"</string>
+    <string name="using_colour">"已使用"</string>
+    <string name="tidal_risk">"潮汐力可能撕裂行星"</string>
 </resources>

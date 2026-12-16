@@ -3,6 +3,7 @@ package com.xekep.space.ui.space
 import com.xekep.space.R
 import com.xekep.space.audio.AmbientMusic
 import com.xekep.space.audio.GameSounds
+import com.xekep.space.audio.SoundCue
 import com.xekep.space.input.SpaceShake
 import com.xekep.space.input.SpaceTilt
 import android.os.SystemClock
@@ -104,7 +105,10 @@ fun SpaceSceneRoot(state: SpaceGameState? = null) {
     val retroRenderer=remember(retroConsole) { if (retroConsole) RetroRenderer() else null }
     val economy=remember(options.graphicsQuality,context) { options.graphicsQuality.economy(context) }
     val largeVehicleIcons = options.largeVehicleIcons
-    SideEffect { game.largeVehicleIcons = largeVehicleIcons }
+    SideEffect {
+        game.largeVehicleIcons = largeVehicleIcons
+        game.fleetColour = options.fleetColour
+    }
     val sounds = remember(context) { GameSounds() }
     val music = remember(context) { AmbientMusic(context.applicationContext,sounds::setAudioFocusAvailable) }
     val musicEnabled = options.music
@@ -267,9 +271,20 @@ fun SpaceSceneRoot(state: SpaceGameState? = null) {
         }
     }
 
+    var lastPlacement by remember(game) { mutableStateOf(game.placedId) }
+    LaunchedEffect(game.placedId) {
+        if (lastPlacement!=game.placedId && !game.menuOpen && game.mode==AppMode.Sandbox) {
+            sounds.play(SoundCue.Orbit)
+            haptic.impact()
+        }
+        lastPlacement=game.placedId
+    }
     val sandboxBurst=game.explosions.lastOrNull()
     LaunchedEffect(sandboxBurst?.position,sandboxBurst?.seed) {
-        if (sandboxBurst != null && game.mode == AppMode.Sandbox) haptic.impact()
+        if (sandboxBurst != null && !game.menuOpen && game.mode == AppMode.Sandbox && !game.planningWorld) {
+            sounds.play(if (sandboxBurst.supernova) SoundCue.Supernova else SoundCue.Impact)
+            haptic.impact(strong=sandboxBurst.supernova)
+        }
     }
     val accent = if (game.mode != AppMode.Sandbox) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
     val preview = game.touchPreview
@@ -311,7 +326,7 @@ fun SpaceSceneRoot(state: SpaceGameState? = null) {
                 game.mode == AppMode.Sandbox && bodies.size >= 160 && !game.menuOpen && !game.sandboxOverlayOpen &&
                     game.sandbox?.paused == false && !game.planningWorld && game.orbitSourceId == null && game.touchPreview == null)
             val tracked=game.cameraTarget
-            val renderCamera=if (tracked != null) camera.copy(center=if (tracked.id == controlledId && !game.following) camera.center+interpolation.position(tracked)-tracked.position else interpolation.position(tracked)) else camera
+            val renderCamera=if (tracked != null) camera.copy(center=if (tracked.id == game.observing || tracked.id == controlledId && !game.following) camera.center+interpolation.position(tracked)-tracked.position else interpolation.position(tracked)) else camera
             rotate((game.cameraRotation*180/PI).toFloat()) {
             stars.forEachIndexed { starIndex,it ->
                 if (economy && starIndex%4 != 0) return@forEachIndexed
@@ -414,7 +429,7 @@ fun SpaceSceneRoot(state: SpaceGameState? = null) {
                             style = MaterialTheme.typography.labelMedium, color = accent)
                     }
                     Column(Modifier.fillMaxWidth().heightIn(max = toolsHeight).onGloballyPositioned { game.arcadeHudBottom=it.boundsInRoot() }.verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         game.tutorialText?.takeIf { game.mode == AppMode.Arcade }?.let { message ->
                             androidx.compose.material3.Surface(modifier=Modifier.blockWorldTouches(), shape = spaceShape(16.dp), color = MaterialTheme.colorScheme.surface) {
                                 Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {

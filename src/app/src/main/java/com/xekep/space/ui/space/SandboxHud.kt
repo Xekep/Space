@@ -17,10 +17,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -36,7 +38,6 @@ import com.xekep.space.sim.SatellitePlacement
 import com.xekep.space.sim.satellitePlacement
 import kotlin.math.roundToInt
 
-private enum class SandboxPanel { Tools }
 private data class SandboxHudState(val name: String, val paused: Boolean, val timeScale: Double,
     val collisionsEnabled: Boolean, val preset: com.xekep.space.sim.SandboxPresetKind,val collisionMode: com.xekep.space.sim.SandboxCollisionMode)
 
@@ -50,11 +51,11 @@ fun SandboxHud(game: SpaceGameState, candidate: CelestialBody?, options: com.xek
     } } }
     val scene = metadata ?: return
     val selection by remember(game) { derivedStateOf { game.selectedBody?.let { Triple(it.id, it.labelId(), it.kind == BodyKind.Ship || it.kind == BodyKind.Rocket) } } }
-    var panel by remember { mutableStateOf<SandboxPanel?>(null) }
+    var toolsOpen by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
-    DisposableEffect(panel, editing, deleting, game) {
-        game.sandboxOverlayOpen = panel != null || editing || deleting
+    DisposableEffect(toolsOpen, editing, deleting, game) {
+        game.sandboxOverlayOpen = toolsOpen || editing || deleting
         game.touchPreview = null
         game.resetFrameClock()
         onDispose { game.sandboxOverlayOpen = false; game.resetFrameClock() }
@@ -62,16 +63,18 @@ fun SandboxHud(game: SpaceGameState, candidate: CelestialBody?, options: com.xek
     LaunchedEffect(game.selectedBodyId) { editing = false; deleting = false }
     val compactPilot=options.flightControl == com.xekep.space.input.FlightControlMode.Joystick && game.controlledVehicleId != null
     val accent = MaterialTheme.colorScheme.primary
+    val largeText = LocalDensity.current.fontScale > 1.2f
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
         val dock=maxWidth>=560.dp && maxWidth>maxHeight*1.25f && !compactPilot && selection!=null
         val controls=if (dock) Modifier.align(Alignment.BottomEnd).width(minOf(360.dp,maxWidth*.45f))
             .heightIn(max=(maxHeight-54.dp).coerceAtLeast(48.dp)).verticalScroll(rememberScrollState())
         else Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-        Surface(Modifier.retroFrame().align(Alignment.TopCenter).fillMaxWidth().blockWorldTouches(), shape = spaceShape(20.dp),
-            color = Color(0xDB0B1425), contentColor = MaterialTheme.colorScheme.onSurface) {
+        Surface(Modifier.retroFrame().align(Alignment.TopCenter).fillMaxWidth().blockWorldTouches(), shape = panelCut(),
+            color = HudInk, contentColor = MaterialTheme.colorScheme.onSurface) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 HudButton("menu", context.getString(R.string.menu), "open-menu", game::openMenu)
-                Text(scene.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+                Text(scene.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = if (largeText) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleSmall)
                 ObjectCounter(game)
                 if (game.dirty) PixelCanvas(Modifier.padding(8.dp).size(6.dp).semantics { contentDescription = context.getString(R.string.unsaved) }) {
                     drawCircle(accent)
@@ -84,7 +87,7 @@ fun SandboxHud(game: SpaceGameState, candidate: CelestialBody?, options: com.xek
             if (!compactPilot && game.orbitSourceId == null && candidate == null) {
                 game.sandbox?.experiment?.let { lab ->
                     Surface(Modifier.retroFrame().blockWorldTouches().testTag("experiment-status"),
-                        shape=spaceShape(16.dp), color=Color(0xEF14223A)) {
+                        shape=panelCut(), color=Color(0xEF14223A)) {
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             HudButton("replay",context.getString(R.string.lab_replay),"experiment-replay",game::replayExperiment)
                             Text(context.getString(lab.message), Modifier.weight(1f).padding(vertical=4.dp),
@@ -96,14 +99,14 @@ fun SandboxHud(game: SpaceGameState, candidate: CelestialBody?, options: com.xek
                 }
             }
             game.tutorialText?.let { message ->
-                Surface(Modifier.retroFrame().blockWorldTouches(), shape = spaceShape(16.dp), color = MaterialTheme.colorScheme.surface) {
+                Surface(Modifier.retroFrame().blockWorldTouches(), shape = panelCut(), color = MaterialTheme.colorScheme.surface) {
                     Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(context.getString(message), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = game::skipTutorial) { Text(context.getString(R.string.skip)) }
                     }
                 }
             }
-            if (game.orbitSource != null) Surface(Modifier.retroFrame().blockWorldTouches(), shape = spaceShape(16.dp), color = MaterialTheme.colorScheme.surface) {
+            if (game.orbitSource != null) Surface(Modifier.retroFrame().blockWorldTouches(), shape = panelCut(), color = MaterialTheme.colorScheme.surface) {
                 Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     val placement=candidate?.let { satellite -> game.orbitSource?.let { satellitePlacement(it,satellite,game.bodies) } }
                     val message=when (placement) {
@@ -123,7 +126,7 @@ fun SandboxHud(game: SpaceGameState, candidate: CelestialBody?, options: com.xek
             }
             PilotHud(game, options.flightControl == com.xekep.space.input.FlightControlMode.Joystick)
             selection?.let { body ->
-                Surface(Modifier.retroFrame().blockWorldTouches(), shape = spaceShape(16.dp), color = Color(0xEF14223A), contentColor = MaterialTheme.colorScheme.onSurface) {
+                Surface(Modifier.retroFrame().blockWorldTouches(), shape = panelCut(), color = Color(0xEF14223A), contentColor = MaterialTheme.colorScheme.onSurface) {
                     Column(Modifier.padding(horizontal = 4.dp).testTag("body-toolbar")) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(context.getString(body.second), Modifier.weight(1f).padding(start = 12.dp), maxLines = 1,
@@ -131,6 +134,7 @@ fun SandboxHud(game: SpaceGameState, candidate: CelestialBody?, options: com.xek
                             HudButton("close", context.getString(R.string.close), "clear-selection", game::clearSelection)
                         }
                         if (game.selectedBody?.isStar==true) StellarControls(game)
+                        else game.selectedBody?.takeIf { it.material!=null && !it.isDebris }?.let { PlanetStatus(game,it) }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                             HudButton("focus", context.getString(R.string.focus_body), "focus-body", game::focusSelected)
                             HudButton("follow", context.getString(if (game.following) R.string.stop_following else R.string.follow),
@@ -144,19 +148,26 @@ fun SandboxHud(game: SpaceGameState, candidate: CelestialBody?, options: com.xek
             }
             if (!compactPilot && !game.flightPractice && game.orbitSourceId==null && candidate==null && game.tutorialStep<0)
                 WorkshopBar(game)
-            if (!compactPilot) Surface(Modifier.retroFrame().blockWorldTouches().testTag("sandbox-spawn-panel"), shape = spaceShape(22.dp), color = Color(0xEF0B1425), contentColor = MaterialTheme.colorScheme.onSurface) {
+            if (!compactPilot) Surface(Modifier.retroFrame().blockWorldTouches().testTag("sandbox-spawn-panel"), shape = panelCut(), color = HudInk, contentColor = MaterialTheme.colorScheme.onSurface) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     HudButton(if (scene.paused) "play" else "pause", context.getString(if (scene.paused) R.string.play else R.string.pause),
                         "sandbox-pause", game::toggleSandboxPause)
                     TextButton(onClick={ game.setTimeScale(nextSandboxTimeScale(scene.timeScale,scene.preset)) },
-                        modifier=Modifier.testTag("sandbox-time-speed").semantics { contentDescription=context.getString(R.string.time_speed) },
-                        contentPadding=PaddingValues(horizontal=4.dp)) {
-                        Text(simulationSpeedLabel(scene.timeScale),style=MaterialTheme.typography.labelSmall)
+                        modifier=Modifier.size(48.dp).testTag("sandbox-time-speed").semantics { contentDescription=context.getString(R.string.time_speed) },
+                        contentPadding=PaddingValues(0.dp)) {
+                        val speed = simulationSpeedLabel(scene.timeScale)
+                        val short = if (largeText) when (scene.timeScale) {
+                            .0001 -> "10⁻⁴×"
+                            .001 -> "10⁻³×"
+                            .01 -> "10⁻²×"
+                            else -> speed
+                        } else speed
+                        Text(short,Modifier.semantics { stateDescription=speed },style=MaterialTheme.typography.labelSmall)
                     }
                     SpawnCycleButton(game, Modifier.weight(1f), "sandbox-spawn")
                     FlightLoopButton(game)
                     MotionControlButton(game, options, motionAvailable, "sandbox-motion-control")
-                    HudButton("tools", context.getString(R.string.sandbox_tools), "sandbox-tools", { panel = SandboxPanel.Tools })
+                    HudButton("tools", context.getString(R.string.sandbox_tools), "sandbox-tools", { toolsOpen = true })
                 }
             }
         }
@@ -169,58 +180,62 @@ fun SandboxHud(game: SpaceGameState, candidate: CelestialBody?, options: com.xek
             confirmButton = { TextButton(onClick = { game.deleteSelected(); deleting = false }, modifier = Modifier.testTag("confirm-delete")) { Text(context.getString(R.string.delete)) } },
             dismissButton = { TextButton(onClick = { deleting = false }) { Text(context.getString(R.string.cancel)) } })
     }
-    if (panel != null) {
-        ModalBottomSheet(onDismissRequest = { panel = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(context.getString(R.string.sandbox_tools), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    HudButton("close", context.getString(R.string.close), "close-sandbox-panel", { panel = null })
+    if (toolsOpen) {
+        ModalBottomSheet(onDismissRequest={ toolsOpen=false },
+            sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),
+            containerColor=Color(0xFF0B1425),contentColor=MaterialTheme.colorScheme.onSurface,
+            shape=panelCut(16.dp),dragHandle=null) {
+            Column(Modifier.widthIn(max=520.dp).fillMaxWidth().align(Alignment.CenterHorizontally)
+                .padding(horizontal=16.dp).testTag("sandbox-tools-sheet")) {
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                    Text(context.getString(R.string.sandbox_tools),Modifier.weight(1f),
+                        style=MaterialTheme.typography.titleLarge,color=SandboxBlue)
+                    HudButton("close",context.getString(R.string.close),"close-sandbox-panel",{ toolsOpen=false })
                 }
-                when (panel) {
-                    SandboxPanel.Tools -> {
-                        val speeds=sandboxTimeScalesFor(scene.preset)
-                        Text("${context.getString(R.string.time_speed)} · ${simulationSpeedLabel(scene.timeScale)}",style=MaterialTheme.typography.bodySmall)
-                        SpaceSlider(speeds.indexOf(scene.timeScale).coerceAtLeast(0).toFloat(),
-                            { game.setTimeScale(speeds[it.roundToInt().coerceIn(speeds.indices)]) },
-                            valueRange=0f..speeds.lastIndex.toFloat(),steps=speeds.size-2,
-                            modifier=Modifier.testTag("sandbox-speed-slider").semantics { contentDescription=context.getString(R.string.time_speed) })
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(context.getString(R.string.merge_impact), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                            SpaceSwitch(scene.collisionsEnabled, game::setCollisions, Modifier.testTag("sandbox-collisions"))
-                        }
-                        if (scene.collisionsEnabled) CollisionModePicker(scene.collisionMode,game::setCollisionMode)
-                        Text(context.getString(R.string.shake_universe), style = MaterialTheme.typography.titleSmall)
-                        FlowRow(Modifier.fillMaxWidth().testTag("sandbox-shake"), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            com.xekep.space.sim.ShakeMode.entries.forEach { mode ->
-                                val label=when (mode) {
-                                    com.xekep.space.sim.ShakeMode.Off -> R.string.shake_off
-                                    com.xekep.space.sim.ShakeMode.Classic -> R.string.shake_classic
-                                    com.xekep.space.sim.ShakeMode.Inertial -> R.string.shake_inertial
-                                }
-                                FilterChip(options.shakeMode == mode,{ options.shakeMode=mode; options.save() },
-                                    label={ Text(context.getString(label),maxLines=1) },enabled=shakeAvailable,
-                                    modifier=Modifier.testTag("shake-${mode.name}"))
-                            }
-                        }
-                        Text(context.getString(R.string.shake_intensity,(options.shakeIntensity*100).roundToInt()),style=MaterialTheme.typography.bodySmall)
-                        SpaceSlider(options.shakeIntensity,{ options.shakeIntensity=it },valueRange=.25f..2.5f,steps=8,
-                            enabled=shakeAvailable && options.shake, onValueChangeFinished=options::save,
-                            modifier=Modifier.testTag("shake-intensity").semantics { contentDescription=context.getString(R.string.shake_intensity_label) })
-                        if (!shakeAvailable) Text(context.getString(R.string.shake_unavailable), style = MaterialTheme.typography.bodySmall)
-                        SandboxTools(game)
-                        Text(context.getString(R.string.body_count, game.bodies.size) + " · " + context.getString(R.string.zoom) + " " +
-                            String.format(java.util.Locale.ROOT, "%.2fx", game.camera.zoom), style = MaterialTheme.typography.labelMedium)
-                        if (game.bodies.size >= 30 && scene.timeScale > 1) Text(context.getString(R.string.large_system), style = MaterialTheme.typography.bodySmall)
-
+                Column(Modifier.weight(1f,fill=false).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom=16.dp),
+                    verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    LaunchObjectPicker(game) { toolsOpen=false }
+                    SandboxTools(game)
+                    HorizontalDivider(color=SandboxBlue.copy(alpha=.16f))
+                    val speeds=sandboxTimeScalesFor(scene.preset)
+                    Text("${context.getString(R.string.time_speed)} · ${simulationSpeedLabel(scene.timeScale)}",style=MaterialTheme.typography.labelLarge,color=SandboxBlue)
+                    SpaceSlider(speeds.indexOf(scene.timeScale).coerceAtLeast(0).toFloat(),
+                        { game.setTimeScale(speeds[it.roundToInt().coerceIn(speeds.indices)]) },
+                        valueRange=0f..speeds.lastIndex.toFloat(),steps=speeds.size-2,
+                        modifier=Modifier.testTag("sandbox-speed-slider").semantics { contentDescription=context.getString(R.string.time_speed) })
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(context.getString(R.string.merge_impact), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        SpaceSwitch(scene.collisionsEnabled, game::setCollisions, Modifier.testTag("sandbox-collisions"))
                     }
-                    else -> Unit
+                    if (scene.collisionsEnabled) CollisionModePicker(scene.collisionMode,game::setCollisionMode)
+                    HorizontalDivider(color=SandboxBlue.copy(alpha=.16f))
+                    Text(context.getString(R.string.shake_universe), style = MaterialTheme.typography.titleSmall)
+                    FlowRow(Modifier.fillMaxWidth().testTag("sandbox-shake"), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        com.xekep.space.sim.ShakeMode.entries.forEach { mode ->
+                            val label=when (mode) {
+                                com.xekep.space.sim.ShakeMode.Off -> R.string.shake_off
+                                com.xekep.space.sim.ShakeMode.Classic -> R.string.shake_classic
+                                com.xekep.space.sim.ShakeMode.Inertial -> R.string.shake_inertial
+                            }
+                            FilterChip(options.shakeMode == mode,{ options.shakeMode=mode; options.save() },
+                                label={ Text(context.getString(label),maxLines=1) },enabled=shakeAvailable,
+                                modifier=Modifier.testTag("shake-${mode.name}"))
+                        }
+                    }
+                    Text(context.getString(R.string.shake_intensity,(options.shakeIntensity*100).roundToInt()),style=MaterialTheme.typography.bodySmall)
+                    SpaceSlider(options.shakeIntensity,{ options.shakeIntensity=it },valueRange=.25f..2.5f,steps=8,
+                        enabled=shakeAvailable && options.shake, onValueChangeFinished=options::save,
+                        modifier=Modifier.testTag("shake-intensity").semantics { contentDescription=context.getString(R.string.shake_intensity_label) })
+                    if (!shakeAvailable) Text(context.getString(R.string.shake_unavailable), style = MaterialTheme.typography.bodySmall)
+                    HorizontalDivider(color=SandboxBlue.copy(alpha=.16f))
+                    Text(context.getString(R.string.body_count, game.bodies.size) + " · " + context.getString(R.string.zoom) + " " +
+                        String.format(java.util.Locale.ROOT, "%.2fx", game.camera.zoom), style = MaterialTheme.typography.labelMedium)
+                    if (game.bodies.size >= 30 && scene.timeScale > 1) Text(context.getString(R.string.large_system), style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
     }
 }
-
 
 
 internal fun Modifier.blockWorldTouches(): Modifier = pointerInput(Unit) {

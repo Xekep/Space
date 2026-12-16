@@ -50,7 +50,8 @@ class StoreCaptureUiTest {
                 paint.color=0xffeeeeee.toInt();paint.textSize=94f;canvas.drawText("Space",550f,270f,paint)
                 paint.color=0xffffce5b.toInt();paint.textSize=25f;canvas.drawText("Gravity & Fleet",554f,315f,paint)
             }
-            val game=SpaceGameState();var locale by mutableStateOf("en")
+            var game by mutableStateOf(SpaceGameState())
+            var locale by mutableStateOf("en")
             compose.mainClock.autoAdvance=false
             compose.setContent {
                 val host=LocalContext.current
@@ -59,7 +60,12 @@ class StoreCaptureUiTest {
                     override fun getResources()=localized.resources
                     override fun getSharedPreferences(key: String,mode: Int): SharedPreferences=context.getSharedPreferences(preferences,mode)
                 } }
-                CompositionLocalProvider(LocalContext provides wrapper) { SpaceTheme { SpaceSceneRoot(game) } }
+                key(locale) {
+                    CompositionLocalProvider(LocalContext provides wrapper,
+                        androidx.compose.ui.platform.LocalConfiguration provides localized.resources.configuration) {
+                        SpaceTheme { SpaceSceneRoot(game) }
+                    }
+                }
             }
             compose.mainClock.advanceTimeBy(64)
             fun capture(name: String) {
@@ -68,7 +74,7 @@ class StoreCaptureUiTest {
                 File(directory,"$name.png").outputStream().use { stream -> assertTrue(compose.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG,100,stream)) }
             }
             for (language in listOf("en","ru")) {
-                compose.runOnIdle { locale=language;game.openMenu() };capture("01-menu")
+                compose.runOnIdle { locale=language;game=SpaceGameState() };capture("01-menu")
                 compose.runOnIdle {
                     game.startArcade()
                     val snapshot=game.recoverySnapshot(0)!!;val run=snapshot.arcade!!;val center=run.camera.center
@@ -82,6 +88,30 @@ class StoreCaptureUiTest {
                 compose.runOnIdle { game.startSandbox(com.xekep.space.sim.SandboxPresetKind.SolarSystem,if(language == "ru") "Солнечная система" else "Solar System") };capture("03-solar")
                 compose.runOnIdle { game.beginFlightPractice(true,if(language == "ru") "Практика полёта" else "Flight practice") };capture("04-pilot")
                 compose.runOnIdle { game.startSandbox(com.xekep.space.sim.SandboxPresetKind.SystemGalaxy,if(language == "ru") "Галактика" else "Galaxy") };capture("05-galaxy")
+                compose.runOnIdle {
+                    game.startSandbox(SandboxPresetKind.Empty,if(language=="ru") "Аврора" else "Aurora",
+                        collisionsEnabled=true,collisionMode=SandboxCollisionMode.Debris)
+                    game.beginPlacement()
+                    game.setPlacement(game.draft!!.copy(evolving=false))
+                    game.placeBody()
+                    game.beginPlacement(true)
+                    game.fieldVisible=true
+                }
+                capture("06-orbit")
+                compose.runOnIdle {
+                    game.placeBody()
+                    game.fieldVisible=false
+                    game.inspectPlanet()
+                    repeat(900) { game.update(1.0/60) }
+                    game.toggleSandboxPause()
+                    assertTrue(game.selectedBody!!.water!!.living)
+                }
+                capture("07-life")
+                compose.runOnIdle {
+                    game.beginPlacement(true)
+                    game.fieldVisible=true
+                }
+                capture("08-moon")
             }
         } finally { context.deleteSharedPreferences(preferences) }
     }

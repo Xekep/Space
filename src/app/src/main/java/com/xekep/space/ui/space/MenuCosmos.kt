@@ -33,8 +33,10 @@ internal fun MenuCosmos(modifier: Modifier,phase: State<Float>,retroConsole: Boo
         drawRetroFrame(renderer) {
             val t = phase.value
             val wide = size.width > size.height * 1.3f
-            val planet = if (wide) Offset(size.width*.22f, size.height*.42f) else Offset(size.width*.63f, size.height*.245f)
-            val radius = min(size.width * .245f, size.height * if (wide) .24f else .122f)
+            val short = size.height < 700.dp.toPx()
+            val planet = if (wide) Offset(size.width*.22f, size.height*.38f)
+                else Offset(size.width*.63f, size.height * if (short) .21f else .245f)
+            val radius = min(size.width * .245f, size.height * if (wide) .20f else if (short) .098f else .122f)
             val night = Color(0xFF060910)
             drawRect(night)
             drawCircle(Brush.radialGradient(listOf(Color(0xFF20384B),night), planet,radius*3.5f),radius*3.5f,planet)

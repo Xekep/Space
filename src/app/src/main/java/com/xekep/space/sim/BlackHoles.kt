@@ -62,10 +62,43 @@ internal fun collapseMassiveRemnants(after: List<CelestialBody>,before: List<Cel
             body.mass <= (old[body.id]?.mass ?: body.mass)) body else {
             events+=CollisionEvent(body.kind,BodyKind.BlackHole,body.position,velocity=body.velocity,
                 seed=body.id.toInt(),collapseRadius=body.radius)
-            body.copy(kind=BodyKind.BlackHole,solar=null,stellarAge=null,material=null,color=androidx.compose.ui.graphics.Color(0xFFCB9BFF),
+            body.copy(kind=BodyKind.BlackHole,solar=null,stellarAge=null,material=null,water=null,color=androidx.compose.ui.graphics.Color(0xFFCB9BFF),
                 radius=if (body.physicalScale) (.03*cbrt(body.mass/12000)).toFloat()
                     else (10*cbrt(body.mass/12000)).toFloat(),trail=listOf(body.position))
         }
     }
     return StepResult(bodies,events)
+}
+
+/** Compare the near-to-far tidal gradient with self-gravity, scaled by cohesion.
+ * Only workshop planets carry a material. Existing catalogue orbits are unaffected.
+ */
+internal fun CelestialBody.tornBy(hole: CelestialBody): Boolean {
+    val strength=material?.strength ?: return false
+    if (!isPlanet || hole.kind!=BodyKind.BlackHole || hole.mass<=mass) return false
+    val limit=radius*cbrt(2*hole.mass/(strength*mass))
+    return (position-hole.position).magnitude() < limit
+}
+
+internal fun disruptPlanets(step: StepResult, reserved: Int): StepResult {
+    var slots=MAX_SANDBOX_BODIES-step.bodies.size-reserved
+    if (slots<2 || step.bodies.none { it.kind==BodyKind.BlackHole }) return step
+    val holes=step.bodies.filter { it.kind==BodyKind.BlackHole }
+    val torn=step.bodies.filter { planet ->
+        planet.material!=null && planet.isPlanet && holes.any { planet.tornBy(it) }
+    }
+    if (torn.isEmpty()) return step
+    val ids=torn.mapTo(hashSetOf()) { it.id }
+    val events=step.collisions.toMutableList()
+    val result=ArrayList<CelestialBody>(step.bodies.size)
+    for (body in step.bodies) {
+        if (slots<2 || body.id !in ids) result+=body
+        else {
+            val fragments=burst(body,slots,false)
+            slots-=fragments.bodies.size-1
+            result+=fragments.bodies
+            events+=fragments.collisions
+        }
+    }
+    return StepResult(result,events)
 }

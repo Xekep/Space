@@ -142,6 +142,7 @@
     <string name="spawn_rocket_help">"Accélère dans la direction de lancement jusqu'à épuisement du carburant, puis dérive 6 secondes avant d'exploser. Sans glisser, part vers le haut."</string>
     <string name="shake_universe">"Secouer l'univers"</string>
     <string name="shake_unavailable">"Cet appareil ne possède pas de capteur de mouvement compatible."</string>
+    <string name="launch_object">Objet à lancer</string>
     <string name="cycle_spawn">"↻ %1$s"</string>
     <string name="solar_catalog_details">"Rayon : %1$s km · masse : %2$s kg\nUne année terrestre ≈ 31 s à 1x"</string>
     <string name="sun">"Soleil"</string>
@@ -343,4 +344,21 @@
     <string name="material_iron">"Fer"</string>
     <string name="material_gas">"Gaz"</string>
     <string name="previous_edit">"Avant modification"</string>
+    <string name="wet_goal">"Zone verte propice à la vie"</string>
+    <string name="ice_help">"Ajoute une planète glacée avec + Orbite"</string>
+    <string name="ice_cap">"Gelée"</string>
+    <string name="ocean">"Océan"</string>
+    <string name="steam">"Vapeur"</string>
+    <string name="biosphere">"Vie"</string>
+    <string name="growth">"Vie · %1$d%%"</string>
+    <string name="inspect">"Observer"</string>
+    <string name="ice_target">"%1$d °C · %2$s"</string>
+    <string name="too_hot">"Éloigne de l’étoile"</string>
+    <string name="too_cold">"Rapproche de l’étoile"</string>
+    <string name="life_possible">"Vie possible"</string>
+    <string name="fleet_colour">"Couleurs de la flotte"</string>
+    <string name="factory_colour">"Origine"</string>
+    <string name="apply_colour">"Appliquer"</string>
+    <string name="using_colour">"Équipée"</string>
+    <string name="tidal_risk">"Les marées risquent de briser la planète"</string>
 </resources>

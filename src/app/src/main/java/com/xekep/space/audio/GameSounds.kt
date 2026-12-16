@@ -2,18 +2,15 @@ package com.xekep.space.audio
 
 import android.media.AudioAttributes
 import android.media.AudioFormat
-import android.media.AudioManager
 import android.media.AudioTrack
-import android.media.ToneGenerator
 import androidx.annotation.MainThread
 
-/** Two cached 90 ms voices; an ongoing voice finishes its envelope when the style changes. */
+/** Static PCM tracks keep rapid events off the frame synthesis path. */
 @MainThread
 class GameSounds : AutoCloseable {
-    private val normal = runCatching { ToneGenerator(AudioManager.STREAM_MUSIC,35) }.getOrNull()
     private data class Voice(val track: AudioTrack,val frames: Int)
-    private val voices = listOf(false,true).map { hit -> runCatching {
-        val pcm = RetroAudio.event(hit)
+    private val voices = SoundCue.entries.map { cue -> runCatching {
+        val pcm = cue.samples()
         val track = AudioTrack.Builder()
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
@@ -22,7 +19,9 @@ class GameSounds : AutoCloseable {
             .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(pcm.size*2).build()
         try {
             check(track.state != AudioTrack.STATE_UNINITIALIZED)
-            check(track.write(pcm,0,pcm.size) == pcm.size)
+            val bytes=java.nio.ByteBuffer.allocate(pcm.size*2).order(java.nio.ByteOrder.nativeOrder())
+            bytes.asShortBuffer().put(pcm)
+            check(track.write(bytes.array(),0,bytes.capacity()) == bytes.capacity())
             check(track.state == AudioTrack.STATE_INITIALIZED)
             track.setVolume(.35f)
             Voice(track,pcm.size)
@@ -47,7 +46,6 @@ class GameSounds : AutoCloseable {
     }
 
     private fun stop() {
-        normal?.stopTone()
         voices.forEach { it?.track?.stop() }
         engine.silence()
     }
@@ -62,20 +60,20 @@ class GameSounds : AutoCloseable {
         engine.update(rocket,thrust,retro)
     }
 
-    fun play(hit: Boolean) {
+    fun play(hit: Boolean) = play(if (hit) SoundCue.Impact else SoundCue.Intercept)
+
+    internal fun play(cue: SoundCue) {
         if (closed || !enabled || !foreground) return
-        if (!retro) {
-            normal?.startTone(if (hit) ToneGenerator.TONE_PROP_NACK else ToneGenerator.TONE_PROP_ACK,90)
-            lastPlayedRetro = false
-            return
+        val effect=if (!retro) cue else when (cue) {
+            SoundCue.Supernova,SoundCue.Impact -> SoundCue.RetroHit
+            else -> SoundCue.RetroClick
         }
-        val voice = voices[if (hit) 1 else 0] ?: return
-        // Avoid restarting a stepped waveform halfway through a sample on rapid intercepts.
-        if (voice.active() || (!hit && voices[1]?.active() == true)) return
+        val voice=voices[effect.ordinal] ?: return
+        if (voice.active() || (effect==SoundCue.RetroClick && voices[SoundCue.RetroHit.ordinal]?.active()==true)) return
         voice.track.stop()
         voice.track.reloadStaticData()
         voice.track.play()
-        lastPlayedRetro = true
+        lastPlayedRetro = retro
     }
 
     override fun close() {
@@ -83,7 +81,6 @@ class GameSounds : AutoCloseable {
         setForeground(false)
         closed = true
         engine.close()
-        normal?.release()
         voices.forEach { it?.track?.release() }
     }
 }

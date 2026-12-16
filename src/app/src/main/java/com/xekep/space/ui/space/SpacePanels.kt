@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -83,7 +84,7 @@ fun ArcadeSelectionHud(game: SpaceGameState) {
 fun ModeHud(modifier: Modifier = Modifier, mode: AppMode, score: Double, coreLives: Int, wave: Int,
     combo: Double, bodyCount: Int, cameraZoom: Float) {
     val context = LocalContext.current
-    Surface(modifier.retroFrame(), shape = spaceShape(20.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+    Surface(modifier.blockWorldTouches().retroFrame(ArcadeAmber), shape = panelCut(), color = HudInk,
         contentColor = MaterialTheme.colorScheme.onSurface) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             if (mode != AppMode.Sandbox) {
@@ -103,11 +104,11 @@ fun ModeHud(modifier: Modifier = Modifier, mode: AppMode, score: Double, coreLiv
 @Composable
 fun ArcadeEnergyHud(modifier: Modifier = Modifier, energyRatio: Float, energy: Double, maximum: Double = MaxEnergy, previewCost: Double? = null, compact: Boolean = false, title: Int = R.string.launch_energy) {
     val context = LocalContext.current
-    Surface(modifier.retroFrame(), shape = spaceShape(20.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+    Surface(modifier.blockWorldTouches().retroFrame(ArcadeAmber), shape = panelCut(), color = HudInk,
         contentColor = MaterialTheme.colorScheme.onSurface) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = if (compact) 6.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = if (compact) 4.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                if (!compact) Text(context.getString(title),Modifier.weight(1f),maxLines=1,style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                if (!compact) Text(context.getString(title),Modifier.weight(1f),maxLines=1,style = MaterialTheme.typography.labelSmall, color = ArcadeAmber)
                 else androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                 previewCost?.let { cost -> Text("−${cost.roundToInt()}",Modifier.padding(horizontal=8.dp).testTag("launch-cost"),style=MaterialTheme.typography.labelMedium,
                     color=if (cost > energy) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary) }
@@ -128,16 +129,17 @@ fun ArcadeEnergyHud(modifier: Modifier = Modifier, energyRatio: Float, energy: D
 fun GameOverOverlay(modifier: Modifier = Modifier, score: Double, bestScore: Double, destroyed: Int,
     elapsed: Double = 0.0, wave: Int = 1, accuracy: Int = 0, carrierOverrun: Boolean = false, onRetry: () -> Unit, onMenu: () -> Unit) {
     val context = LocalContext.current
-    Surface(modifier.widthIn(max = 340.dp).padding(20.dp).retroFrame(), shape = spaceShape(28.dp), color = Color(0xFF0B1425),
+    Surface(modifier.widthIn(max = 340.dp).padding(20.dp).retroFrame(ArcadeAmber), shape = panelCut(16.dp), color = Color(0xFF0B1425),
         contentColor = MaterialTheme.colorScheme.onSurface) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(context.getString(if (carrierOverrun) R.string.carrier_overrun else R.string.core_breached), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-            Text(score.roundToInt().toString(), style = MaterialTheme.typography.displayMedium, color = MaterialTheme.colorScheme.secondary)
+            Text(score.roundToInt().toString(), style = MaterialTheme.typography.displayMedium, color = ArcadeAmber)
             Text(context.getString(R.string.game_over_intercepts, destroyed, bestScore.roundToInt()), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(context.getString(R.string.game_over_details, elapsed.toInt(), wave, accuracy), style = MaterialTheme.typography.bodySmall)
             Text(context.getString(if (carrierOverrun) R.string.carrier_overrun_help else R.string.cause_meteor), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text(context.getString(R.string.try_again)) }
+            Button(onClick = onRetry, modifier = Modifier.fillMaxWidth(),shape=panelCut(),
+                colors=ButtonDefaults.buttonColors(containerColor=ArcadeAmber,contentColor=Color(0xFF041018))) { Text(context.getString(R.string.try_again)) }
             TextButton(onClick = onMenu) { Text(context.getString(R.string.choose_mode)) }
         }
     }

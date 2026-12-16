@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.IntSize
 import com.xekep.space.sim.BodyKind
 import com.xekep.space.sim.CelestialBody
 import com.xekep.space.sim.SolarBody
+import com.xekep.space.sim.WaterClimate
 import com.xekep.space.sim.OrbitalDetail
 import com.xekep.space.sim.enginePowered
 import com.xekep.space.sim.hullClass
@@ -96,13 +97,19 @@ fun DrawScope.drawBody(
         drawBlackHole(center,screenRadius)
         return
     }
+    if (body.kind==BodyKind.Star || body.kind==BodyKind.Core || body.solar==SolarBody.Sun) {
+        drawPhotosphere(body,center,screenRadius)
+        return
+    }
+    if ((body.solar==SolarBody.Earth || body.kind==BodyKind.ArcadePlanet) && screenRadius>5f) {
+        drawOcean(body,center,screenRadius,WaterClimate(15.0,1.0))
+        return
+    }
     val glowScale = if (body.solar != null) 1.65f else when (body.kind) {
-        BodyKind.Core, BodyKind.Star -> 3.4f
         BodyKind.Meteor -> 2.4f
         else -> 2.8f
     }
     val glowAlpha = if (body.solar != null) .07f else when (body.kind) {
-        BodyKind.Core, BodyKind.Star -> 0.2f
         BodyKind.Meteor -> 0.12f
         else -> 0.14f
     }
@@ -112,15 +119,6 @@ fun DrawScope.drawBody(
         radius = screenRadius * glowScale,
         center = center,
     )
-
-    if (body.kind == BodyKind.Core || body.kind == BodyKind.Star) {
-        drawCircle(
-            color = Color.White.copy(alpha = 0.16f),
-            radius = screenRadius * 1.45f,
-            center = center,
-            style = Stroke(width = 2.2f),
-        )
-    }
 
     if (body.kind == BodyKind.Meteor) {
         drawCircle(
@@ -143,10 +141,6 @@ fun DrawScope.drawBody(
                     center + Offset(screenRadius, y * screenRadius), screenRadius * .14f)
             }
         }
-    }
-    if (body.solar == SolarBody.Earth || body.kind == BodyKind.ArcadePlanet) {
-        drawOval(Color(0xFF75BB83), center + Offset(-screenRadius * .50f, -screenRadius * .65f), androidx.compose.ui.geometry.Size(screenRadius * .6f, screenRadius * .9f))
-        drawOval(Color(0xFF75BB83), center + Offset(screenRadius * .04f, screenRadius * .05f), androidx.compose.ui.geometry.Size(screenRadius * .42f, screenRadius * .66f))
     }
     drawCircle(
         color = Color.White.copy(alpha = 0.35f),

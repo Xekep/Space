@@ -65,6 +65,53 @@ class CommercialUiTest {
         compose.onNodeWithTag("difficulty-Hard").assertIsSelected()
     }
 
+    @Test fun changingTheHighlightedChoiceDoesNotReplaceAnExistingSession() {
+        val game = SpaceGameState().apply { resize(IntSize(780,1680)); startArcade(ArcadeDifficulty.Normal); openMenu() }
+        scene(game)
+        fun tap(tag: String) {
+            compose.onNodeWithTag(tag).performScrollTo().performClick()
+            compose.mainClock.advanceTimeBy(100)
+        }
+        tap("difficulty-Hard")
+        compose.onNodeWithTag("difficulty-Hard").assertIsSelected()
+        tap("menu-primary")
+        compose.runOnIdle {
+            assertFalse(game.menuOpen)
+            assertEquals(ArcadeDifficulty.Normal, game.arcade!!.difficulty)
+            game.startSandbox(SandboxPresetKind.BinaryStars,"Kepler")
+            game.openMenu()
+        }
+        compose.mainClock.advanceTimeBy(100)
+        tap("preset-Empty")
+        compose.onNodeWithTag("preset-Empty").assertIsSelected()
+        tap("menu-primary")
+        compose.runOnIdle {
+            assertFalse(game.menuOpen)
+            assertEquals("Kepler",game.sandbox!!.name)
+            assertEquals(SandboxPresetKind.BinaryStars,game.sandbox!!.preset)
+        }
+    }
+
+    @Test fun launchPickerChangesObjectWithoutRunningThePausedWorld() {
+        val game=SpaceGameState().apply { startSandbox(SandboxPresetKind.BinaryStars); toggleSandboxPause() }
+        scene(game)
+        val initial=game.bodies
+        compose.mainClock.autoAdvance=true
+        compose.onNodeWithTag("sandbox-tools").performClick()
+        compose.onNodeWithTag("quick-spawn-Ambient").assertIsSelected()
+        compose.onNodeWithTag("quick-spawn-BlackHole").assertIsDisplayed().performClick()
+        compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithTag("sandbox-tools-sheet").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(com.xekep.space.sim.BodyKind.BlackHole,game.spawnKind)
+            assertTrue(game.sandbox!!.paused)
+            assertFalse(game.sandboxOverlayOpen)
+            assertEquals(initial,game.bodies)
+        }
+        compose.onNodeWithTag("sandbox-spawn").performClick()
+        compose.runOnIdle { assertEquals(com.xekep.space.sim.BodyKind.Ambient,game.spawnKind) }
+    }
+
     @Test fun sandboxExperimentsCanStartFromTheMenuAndReplay() {
         val game = SpaceGameState()
         scene(game)
@@ -144,5 +191,44 @@ class CommercialUiTest {
         compose.onNodeWithTag("confirm-action").assertIsDisplayed().performClick()
         assertTrue(game.flightPractice)
         assertEquals(1,game.bodies.size)
+    }
+
+    @Test fun newSandboxOpensDirectlyOnAStableStarAndWaterWorld() {
+        val game=SpaceGameState()
+        scene(game)
+        fun click(tag:String) {
+            compose.onNodeWithTag(tag).performClick()
+            compose.mainClock.advanceTimeBy(100)
+        }
+        click("mode-Sandbox")
+        click("menu-primary")
+        compose.onNodeWithTag("stellar-clock").assertIsOff()
+        click("apply-workshop")
+        click("create-object")
+        compose.onNodeWithTag("material-Ice").assertIsSelected()
+        click("apply-workshop")
+        click("observe-planet")
+        compose.runOnIdle {
+            assertNull(game.bodies.first().stellarAge)
+            repeat(900) { game.update(1.0/60) }
+            assertTrue(game.selectedBody!!.water!!.living)
+            val codec=com.xekep.space.storage.SandboxStorage(target)
+            val loaded=codec.decode(codec.encode(game.snapshot(10)!!))
+            assertEquals(game.bodies.last().water,loaded.bodies.last().water)
+        }
+    }
+
+    @Test fun unlockedFleetPaintCanBeEquippedAndReset() {
+        val game=SpaceGameState(initialGoals=setOf(ArcadeGoal.Intercept))
+        scene(game)
+        compose.onNodeWithTag("open-goals").performClick()
+        compose.mainClock.advanceTimeBy(200)
+        compose.onNodeWithTag("paint-Giant").assertIsNotEnabled()
+        compose.onNodeWithTag("paint-Intercept").performClick()
+        compose.mainClock.advanceTimeBy(100)
+        assertEquals("Intercept",target.getSharedPreferences(name,0).getString("fleetColour",null))
+        compose.onNodeWithTag("paint-default").performClick()
+        compose.mainClock.advanceTimeBy(100)
+        assertNull(target.getSharedPreferences(name,0).getString("fleetColour",null))
     }
 }

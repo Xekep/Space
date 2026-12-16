@@ -20,9 +20,9 @@ fun SandboxTools(game: SpaceGameState) {
     val context = LocalContext.current
     var restoring by remember { mutableStateOf(false) }
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = game::undo, enabled = game.undoCount > 0, modifier = Modifier.testTag("sandbox-undo")) { Text(context.getString(R.string.undo)) }
-        TextButton(onClick = game::saveCheckpoint) { Text(context.getString(R.string.checkpoint)) }
-        TextButton(onClick = { restoring = true }, enabled = game.checkpoint != null) { Text(context.getString(R.string.restore)) }
+        OutlinedButton(onClick = game::undo, shape=panelCut(), contentPadding=PaddingValues(horizontal=8.dp), enabled = game.undoCount > 0, modifier = Modifier.testTag("sandbox-undo")) { Text(context.getString(R.string.undo)) }
+        TextButton(onClick = game::saveCheckpoint,shape=panelCut()) { Text(context.getString(R.string.checkpoint)) }
+        TextButton(onClick = { restoring = true },shape=panelCut(), enabled = game.checkpoint != null) { Text(context.getString(R.string.restore)) }
     }
     if (restoring) AlertDialog(onDismissRequest = { restoring = false }, title = { Text(context.getString(R.string.restore_question)) },
         text = { Text(context.getString(R.string.restore_confirmation)) },
@@ -48,7 +48,7 @@ internal fun BodyEditDialog(initialMass: Double, initialVelocity: Vec2, onDismis
         Surface(modifier = Modifier.matchParentSize(), color = androidx.compose.ui.graphics.Color(0x9902050E),
             onClick = onDismiss) {}
         Surface(Modifier.safeDrawingPadding().imePadding().padding(12.dp).widthIn(max = 400.dp)
-            .fillMaxWidth().blockWorldTouches(), shape = spaceShape(18.dp),
+            .fillMaxWidth().blockWorldTouches(), shape = panelCut(14.dp),
             color = androidx.compose.ui.graphics.Color(0xFF111E34), contentColor = androidx.compose.ui.graphics.Color.White) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(context.getString(R.string.edit_body), style = MaterialTheme.typography.titleMedium)
@@ -67,7 +67,12 @@ internal fun BodyEditDialog(initialMass: Double, initialVelocity: Vec2, onDismis
                         Text(context.getString(R.string.composition),style=MaterialTheme.typography.labelLarge)
                         MaterialRow(material) { material=it }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (androidx.compose.ui.platform.LocalDensity.current.fontScale>1.2f) {
+                        OutlinedTextField(x, { x=it }, label={ Text(context.getString(R.string.velocity_x)) },
+                            singleLine=true,modifier=Modifier.fillMaxWidth())
+                        OutlinedTextField(y, { y=it }, label={ Text(context.getString(R.string.velocity_y)) },
+                            singleLine=true,modifier=Modifier.fillMaxWidth())
+                    } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedTextField(x, { x = it }, label = { Text(context.getString(R.string.velocity_x)) },
                             singleLine = true, modifier = Modifier.weight(1f))
                         OutlinedTextField(y, { y = it }, label = { Text(context.getString(R.string.velocity_y)) },
@@ -81,9 +86,9 @@ internal fun BodyEditDialog(initialMass: Double, initialVelocity: Vec2, onDismis
                     if (!valid) Text(context.getString(R.string.numeric_limits), style = MaterialTheme.typography.bodySmall)
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text(context.getString(R.string.cancel)) }
+                    TextButton(onClick = onDismiss, modifier = Modifier.weight(1f),contentPadding=PaddingValues(2.dp)) { Text(context.getString(R.string.cancel)) }
                     Button(onClick = { onApply(m!!, Vec2(vx!!, vy!!), if (body.isPlanet) r else null, material) },
-                        enabled = valid, modifier = Modifier.weight(1.4f).testTag("apply-body-edit"),
+                        enabled = valid, contentPadding=PaddingValues(2.dp), modifier = Modifier.weight(1.15f).testTag("apply-body-edit"),
                         shape = spaceShape(12.dp)) { Text(context.getString(R.string.apply)) }
                 }
             }

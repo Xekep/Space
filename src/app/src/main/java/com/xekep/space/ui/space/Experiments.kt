@@ -81,10 +81,16 @@ internal fun experimentBodies(kind: ExperimentKind): List<CelestialBody> {
 
 @Composable
 internal fun ExperimentDialog(onDismiss: () -> Unit,onStart: (ExperimentKind) -> Unit) {
-    AlertDialog(onDismissRequest=onDismiss,modifier=Modifier.testTag("experiments-dialog"),title={ Text(stringResource(R.string.experiments)) },
+    AlertDialog(onDismissRequest=onDismiss,shape=panelCut(16.dp),titleContentColor=SandboxBlue,containerColor=Color(0xFF0B1425),
+        modifier=Modifier.testTag("experiments-dialog"),title={ Text(stringResource(R.string.experiments)) },
         text={ Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            for (kind in ExperimentKind.entries) OutlinedButton(onClick={ onStart(kind) },modifier=Modifier.fillMaxWidth().testTag("experiment-${kind.name}")) {
-                Column { Text(stringResource(kind.title)); Text(stringResource(kind.help),style=MaterialTheme.typography.bodySmall) }
+            for (kind in ExperimentKind.entries) Surface(onClick={ onStart(kind) },
+                modifier=Modifier.fillMaxWidth().testTag("experiment-${kind.name}"),
+                shape=panelCut(),color=SandboxBlue.copy(alpha=.1f)) {
+                Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(kind.title),color=SandboxBlue,style=MaterialTheme.typography.titleSmall)
+                    Text(stringResource(kind.help),color=MaterialTheme.colorScheme.onSurface,style=MaterialTheme.typography.bodySmall)
+                }
             }
         } },confirmButton={ TextButton(onClick=onDismiss) { Text(stringResource(R.string.close)) } })
 }

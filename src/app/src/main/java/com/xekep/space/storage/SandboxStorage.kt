@@ -111,6 +111,8 @@ class SandboxStorage(context: Context) {
                     .put("isDebris",body.isDebris)
                     .put("material",body.material?.name)
                     .put("stellarAge",body.stellarAge)
+                    .put("waterC",body.water?.celsius)
+                    .put("growth",body.water?.growth)
                     .put("explorationRegion",body.explorationRegion)
                     .put("galaxyParticle",body.galaxyParticle)
                     .put("galaxySystemId",body.galaxySystemId)
@@ -236,7 +238,9 @@ class SandboxStorage(context: Context) {
                         waypoints = points, routeSpeed = routeSpeed, routeTolerance = routeTolerance,
                         pilotThrottle = pilotThrottle,
                         material=if (body.isNull("material")) null else com.xekep.space.sim.PlanetMaterial.valueOf(body.getString("material")),
-                    stellarAge=if (body.isNull("stellarAge")) null else body.getDouble("stellarAge").also { require(it >= 0 && it < 1) },
+                        water=if (body.isNull("waterC")) null else com.xekep.space.sim.WaterClimate(
+                            body.getDouble("waterC"), body.getDouble("growth")),
+                        stellarAge=if (body.isNull("stellarAge")) null else body.getDouble("stellarAge").also { require(it >= 0 && it < 1) },
                     pilotTargetSpeed=targetSpeed,isDebris=body.optBoolean("isDebris",false),
                         explorationRegion=if (body.isNull("explorationRegion") || !body.has("explorationRegion")) null else body.getLong("explorationRegion").also { require(validRegionKey(it)) },
                         shipClass=shipClass,fuelConsumptionScale=fuelScale,

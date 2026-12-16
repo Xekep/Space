@@ -49,7 +49,7 @@ fun SandboxSlotRow(
 ) {
     val context = LocalContext.current
     Surface(
-        shape = spaceShape(10.dp),
+        shape = panelCut(),
         color = Color.White.copy(alpha = 0.04f),
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
@@ -79,9 +79,9 @@ fun SandboxSlotRow(
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                FilledTonalButton(onClick = onSave, enabled = canSave, modifier = Modifier.testTag("save-slot-$slot")) { Text(context.getString(R.string.save)) }
+                FilledTonalButton(onClick = onSave, shape=panelCut(8.dp), contentPadding=androidx.compose.foundation.layout.PaddingValues(horizontal=8.dp), enabled = canSave, modifier = Modifier.testTag("save-slot-$slot")) { Text(context.getString(R.string.save)) }
                 androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
-                FilledTonalButton(onClick = onLoad, enabled = summary != null, modifier = Modifier.testTag("load-slot-$slot")) { Text(context.getString(R.string.load)) }
+                FilledTonalButton(onClick = onLoad, shape=panelCut(8.dp), contentPadding=androidx.compose.foundation.layout.PaddingValues(horizontal=8.dp), enabled = summary != null, modifier = Modifier.testTag("load-slot-$slot")) { Text(context.getString(R.string.load)) }
             }
         }
     }

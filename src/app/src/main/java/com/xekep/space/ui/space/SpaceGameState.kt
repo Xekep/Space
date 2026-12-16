@@ -66,6 +66,7 @@ class SpaceGameState(
     var recoveryLoading by mutableStateOf(false); internal set
     var recoveryFailed by mutableStateOf(false); internal set
     var recoverySaveFailed by mutableStateOf(false); internal set
+    internal var fleetColour by mutableStateOf<String?>(null)
     var completedGoals by mutableStateOf(initialGoals); private set
     var flightPractice by mutableStateOf(false); private set
     private var practiceJoystick = false
@@ -208,6 +209,8 @@ class SpaceGameState(
         private set
     internal var canRewind by mutableStateOf(false)
         private set
+    internal var placedId by mutableStateOf<Long?>(null)
+        private set
     internal var fieldVisible by mutableStateOf(false)
     private var previousCamera: SpaceCamera?=null
     internal var draft by mutableStateOf<Placement?>(null)
@@ -264,7 +267,8 @@ class SpaceGameState(
         touchPreview=null
         feedback=null
         resetFrameClock()
-        val plan=Placement(type,camera.center,source,source!=null)
+        val plan=Placement(type,camera.center,source,source!=null,
+            material=if (source?.isStar==true && sandbox?.preset==SandboxPresetKind.Empty) PlanetMaterial.Ice else PlanetMaterial.Rock)
         draft=plan
         val span=min(viewport.width,viewport.height).coerceAtLeast(1)
         if (source!=null) {
@@ -305,6 +309,7 @@ class SpaceGameState(
         if (lab?.kind==ExperimentKind.Orbit && parent?.id==lab.targetId)
             sandbox=sandbox?.copy(experiment=lab.copy(completed=true))
         draft=null
+        placedId=body.id
         selectBody(body.id)
         resetFrameClock()
     }
@@ -561,7 +566,7 @@ class SpaceGameState(
         }
         sandbox = current.copy(bodies = next, experiment = current.experiment?.afterStep(current.bodies, next),
             camera = if (following && selected != null)
-            current.camera.copy(center = selected.position) else trackedCamera(next,current.camera,seconds))
+            current.camera.copy(center = observationCenter(selected,current.camera.zoom)) else trackedCamera(next,current.camera,seconds))
         if (selectedBodyId != null && selected == null) { selectedBodyId = null; following = false }
     }
     fun worldAt(position: Offset): Vec2 = screenToWorld(position, viewport, camera.center, camera.zoom, cameraRotation)
@@ -602,7 +607,9 @@ class SpaceGameState(
         val mass = orbitSource?.let { minOf(requested, it.mass * 0.02) }
             ?: minOf(requested, affordable)
         val velocity = orbitSource?.let { SimulationEngine.orbitVelocity(it, preview.startWorld, mass, physicalScale) } ?: launchVelocity(preview)
-        val color = when (kind) { BodyKind.Ship -> if (mode != AppMode.Sandbox && arcadeShipClass == ShipClass.Guardian) Color(0xFF81E5C4) else Color(0xFF8BD3FF); BodyKind.Rocket -> Color(0xFFFFB36B)
+        val paint = if (mode==AppMode.Arcade && kind==BodyKind.Ship)
+            completedGoals.firstOrNull { it.name==fleetColour }?.paint else null
+        val color = paint ?: when (kind) { BodyKind.Ship -> if (mode != AppMode.Sandbox && arcadeShipClass == ShipClass.Guardian) Color(0xFF81E5C4) else Color(0xFF8BD3FF); BodyKind.Rocket -> Color(0xFFFFB36B)
             BodyKind.Star -> Color(0xFFFFD166); BodyKind.BlackHole -> Color(0xFFCB9BFF); else -> Color.Cyan }
         val radius = orbitSource?.let { parent ->
             // Preserve the parent density instead of using the playground minimum radius.
@@ -634,7 +641,7 @@ class SpaceGameState(
         val zoom = (previous.zoom * zoomChange).coerceIn(minimumZoom(mode), maximumZoom(mode))
         val followed = orbitSource ?: selectedBody?.takeIf { following }
         if (followed != null) {
-            setCamera(previous.copy(center = followed.position, zoom = zoom))
+            setCamera(previous.copy(center = observationCenter(followed,zoom), zoom = zoom))
             return
         }
         val pilot = controlledVehicleId?.let { id -> bodies.firstOrNull { it.id == id } }
@@ -675,6 +682,7 @@ class SpaceGameState(
     }
     private fun arcadeFitZoom() = minOf(viewport.width * 0.88f / 900f, viewport.height * 0.60f / 1400f).coerceAtLeast(ArcadeMinZoom)
     fun fitCamera() {
+        observing=null
         touchPreview = null; following = false; pilotCameraFollowing = false
         if (viewport == IntSize.Zero) return
         if (mode != AppMode.Sandbox) { val core = bodies.firstOrNull { it.kind == BodyKind.Core } ?: return; setCamera(SpaceCamera(core.position, arcadeFitZoom())) }
@@ -786,7 +794,7 @@ class SpaceGameState(
         following = false; dirty = true; feedback = null; resetFrameClock()
         return true
     }
-    fun selectBody(id: Long) { selectedBodyId = id; orbitSourceId = null }
+    fun selectBody(id: Long) { observing=null; selectedBodyId = id; orbitSourceId = null }
     fun focusSalvage() { arcade?.salvage?.takeIf { it.status == SalvageStatus.Available }?.let { focusCampaignPoint(it.position);feedback=R.string.salvage_focus_hint } }
     fun focusCarrier() { arcade?.carrier?.takeUnless { it.defeated }?.let { focusCampaignPoint(arcade!!.carrierPosition);feedback=R.string.carrier_focus_hint } }
     private fun focusCampaignPoint(point: Vec2) {
@@ -799,6 +807,7 @@ class SpaceGameState(
         setCamera(SpaceCamera(body.position,arcadeFitZoom()))
     }
     fun clearSelection() {
+        observing=null
         if (orbitSourceId != null) { feedback = null; resetFrameClock() }
         selectedBodyId = null; following = false; orbitSourceId = null
     }
@@ -811,7 +820,7 @@ class SpaceGameState(
         if (kind !in spawnKinds()) return
         spawnKind = kind; touchPreview = null; clearSelection(); feedback = null
     }
-    private fun spawnKinds() = if (mode == AppMode.Sandbox)
+    internal fun spawnKinds() = if (mode == AppMode.Sandbox)
         listOf(BodyKind.Ambient,BodyKind.Ship,BodyKind.Rocket,BodyKind.Star,BodyKind.BlackHole)
         else listOf(BodyKind.Ambient,BodyKind.Ship,BodyKind.Rocket)
     fun focusSolar(entry: SolarBody) {
@@ -826,8 +835,28 @@ class SpaceGameState(
         selectedBodyId = body.id; orbitSourceId = null; following = true
         setCamera(SpaceCamera(body.position, (viewport.width * .70 / extent).toFloat().coerceIn(SandboxMinZoom, SandboxMaxZoom)))
     }
-    fun followSelected() { if (selectedBody != null) { pilotCameraFollowing = false; following = !following; if (following) setCamera(camera.copy(center = selectedBody!!.position)) } }
+    fun followSelected() { observing=null; if (selectedBody != null) { pilotCameraFollowing = false; following = !following; if (following) setCamera(camera.copy(center = selectedBody!!.position)) } }
+    internal var observing by mutableStateOf<Long?>(null)
+        private set
+    private fun observationCenter(body: CelestialBody, zoom: Float): Vec2 {
+        if (observing!=body.id) return body.position
+        val wide=viewport.width>viewport.height*1.25 && viewport.width>=560*density
+        val shift=if (wide) Vec2(min(180.0*density,viewport.width*.225),0.0)
+            else Vec2(0.0,min(108.0*density,viewport.height*.15))
+        return body.position+shift/zoom.toDouble()
+    }
+    internal fun inspectPlanet() {
+        val planet=selectedBody?.takeIf { it.isPlanet } ?: return
+        if (viewport==IntSize.Zero) return
+        pilotCameraFollowing=false
+        following=true
+        val span=min(viewport.width,viewport.height)
+        observing=planet.id
+        val zoom=(span*.20f/planet.radius).coerceIn(SandboxMinZoom,SandboxMaxZoom)
+        setCamera(SpaceCamera(observationCenter(planet,zoom),zoom))
+    }
     fun focusSelected() {
+        observing=null
         val body=selectedBody ?: return
         if (viewport == IntSize.Zero) return
         pilotCameraFollowing = false
@@ -837,6 +866,7 @@ class SpaceGameState(
         following=wasFollowing
     }
     fun prepareOrbit() {
+        observing=null
         val parent=selectedBody?.takeUnless { it.isVehicle } ?: return
         sandboxRevision++; resetFrameClock()
         spawnKind = BodyKind.Ambient; orbitSourceId = parent.id; selectedBodyId = null
@@ -854,6 +884,7 @@ class SpaceGameState(
         val id = selectedBodyId ?: return
         editBodies { it.map { body -> if (body.id == id) body.copy(mass = mass,
             color=if (body.isPlanet && material!=null && material!=body.material) material.tint else body.color,
+            water=body.water.takeIf { body.isPlanet && material==PlanetMaterial.Ice },
             material=if (body.isPlanet) material else body.material,
             radius = if (body.isPlanet && radius!=null) radius
                 else if (body.isVehicle) (body.radius * vehicleSizeScale(body.kind, mass) / vehicleSizeScale(body.kind, body.mass)).toFloat()

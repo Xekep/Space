@@ -61,6 +61,16 @@ internal fun DrawScope.drawPlacement(game: SpaceGameState, camera: SpaceCamera) 
     val radius=bodyScreenRadius(body,camera.zoom,density)
     game.draft?.parent?.let { parent ->
         val origin=worldToScreen(parent.position,game.viewport,camera.center,camera.zoom)
+        if (parent.isStar && body.material==PlanetMaterial.Ice) {
+            val middle=(parent.temperateDistance()*camera.zoom).toFloat()
+            val near=middle*(290f/318f).pow(2)
+            val far=middle*(290f/274f).pow(2)
+            if (near in 1f..1e5f) {
+                drawCircle(Color(0x324AE7A7),(near+far)/2,origin,style=Stroke(far-near))
+                drawCircle(Color(0x8052D9AA),near,origin,style=Stroke(.7.dp.toPx()))
+                drawCircle(Color(0x8052D9AA),far,origin,style=Stroke(.7.dp.toPx()))
+            }
+        }
         val r=(p-origin).getDistance()
         if (r<1e5f && r>0) {
             drawCircle(color.copy(alpha=.62f),r,origin,style=Stroke(1.dp.toPx(),
@@ -88,6 +98,10 @@ internal fun DrawScope.drawWorkshopBody(body: CelestialBody, p: Offset, radius: 
         }
         path.close()
         drawPath(path,Brush.linearGradient(listOf(base,Color(0xFF342D3D)),p-Offset(radius,radius),p+Offset(radius,radius)))
+        return
+    }
+    if (body.water!=null && body.water.celsius>=0) {
+        drawOcean(body,p,radius,body.water)
         return
     }
     val light=p-Offset(radius*.38f,radius*.42f)

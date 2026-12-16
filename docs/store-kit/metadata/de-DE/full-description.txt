@@ -1,4 +1,6 @@
-Baue eine Welt, beobachte ihre Umlaufbahnen und übernimm das Steuer. Space verbindet einen Gravitationssandkasten mit einem Arcade-Verteidigungsspiel.
+Bringe einen Eisplaneten in eine Umlaufbahn. Zu weit vom Stern entfernt bleibt er gefroren. Zu nah am Stern verdampft sein Ozean. Finde die richtige Entfernung und sieh zu, wie Leben entsteht.
+
+Wähle Masse, Radius und Zusammensetzung. Zeige das Schwerefeld an, bringe ein Schwarzes Loch in die Nähe oder löse eine Supernova aus. Spule die letzten Ereignisse zurück und probiere es noch einmal. Schalte durch Arcade-Aufgaben neue Schiffsfarben frei.
 
 Erzeuge Sterne, Planeten, schwarze Löcher, Raketen und Schiffe. Erkunde das Sonnensystem, Welten mit zwei Sternen und generierte Galaxien oder starte ein kleines Kollisionsexperiment. Füge Satelliten hinzu, zeichne Flugrouten und speichere oder exportiere deine Welten. Große Galaxien beanspruchen das Gerät; der sparsame Grafikmodus reduziert die Details.
 
